@@ -110,7 +110,7 @@ test.describe('with a fake key', () => {
     const order = rows.map((r) => (r.includes('photo') ? r.slice(0, 5) : r.includes('合歡北峰山頂') ? 'summit' : null)).filter(Boolean)
     expect(order).toEqual(['07:20', '08:50', '09:26', 'summit', '10:15'])
 
-    await expect(page.getByText('沒放上路線的照片')).toHaveCount(0)
+    await expect(page.getByText('缺少時間或位置的照片')).toHaveCount(0)
     await expect(photoButtons(page)).toHaveCount(4)
     await noHorizontalScroll(page)
   })
@@ -215,7 +215,7 @@ test.describe('with a fake key', () => {
     const viewer = page.getByRole('dialog', { name: '照片' })
     await expect(viewer).toBeVisible()
     await expect(viewer.getByText('第 1 張，共 4 張')).toBeVisible()
-    await expect(viewer.getByText('依拍攝時間放上路線')).toBeVisible()
+    await expect(viewer.getByText('位置來自照片 GPS')).toBeVisible()
     await expect(viewer.getByRole('img')).toBeVisible()
 
     await viewer.getByLabel('照片說明').fill('箭竹草原，風很大')
@@ -375,7 +375,7 @@ test.describe('with a fake key', () => {
     await openTrip(page, id)
 
     await expect(page.getByText('路線由照片位置連成，匯入 GPX 會更準')).toBeVisible()
-    await expect(page.getByText('沒放上路線的照片')).toBeVisible()
+    await expect(page.getByText('缺少時間或位置的照片')).toBeVisible()
 
     const bare = await seed(page, { gpx: null, photos: ['hehuan-1015-nogps.jpg'] })
     await openTrip(page, bare)

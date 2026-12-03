@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { buildRoute, elevationProfile } from '../../core'
+import { buildRoute, elevationProfile, photoPosition } from '../../core'
 import { href } from '../../router'
 import { getTrack, getTrip, listPhotos } from '../../storage'
 import type { ElevationProfile, Photo, Trip } from '../../types'
@@ -11,7 +11,7 @@ export interface FlyoverScreenProps {
   tripId: string
 }
 
-type PlacedPhoto = Photo & { placement: Exclude<Photo['placement'], { source: 'none' }> }
+type PlacedPhoto = Photo & { position: NonNullable<ReturnType<typeof photoPosition>>; routeDistanceM: number }
 
 export interface FlightData {
   trip: Trip
@@ -31,22 +31,24 @@ async function load(tripId: string): Promise<Load> {
   if (route.points.length < 2 || route.totalDistanceM < 1) return { kind: 'short', trip }
 
   const stops = photos
-    .filter((p): p is PlacedPhoto => p.placement.source !== 'none')
-    .sort((a, b) => routeDistance(a) - routeDistance(b))
+    .flatMap((photo) => {
+      const position = photoPosition(photo)
+      if (!position || photo.placement.source === 'none') return []
+      return [{ ...photo, position, routeDistanceM: photo.placement.routeDistanceM }]
+    })
+    .sort((a, b) => a.routeDistanceM - b.routeDistanceM)
 
   return {
     kind: 'ready',
     data: {
       trip,
       path: resamplePath(route),
-      timeline: buildTimeline(route.totalDistanceM, stops.map(routeDistance)),
+      timeline: buildTimeline(route.totalDistanceM, stops.map((p) => p.routeDistanceM)),
       stops,
       profile: elevationProfile(route, 160),
     },
   }
 }
-
-const routeDistance = (p: PlacedPhoto) => p.placement.routeDistanceM
 
 export function FlyoverScreen({ tripId }: FlyoverScreenProps) {
   const [state, setState] = useState<Load>({ kind: 'loading' })

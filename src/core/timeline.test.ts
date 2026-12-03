@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import type { Photo, PhotoGps, Poi, PoiOnRoute, TrackPoint } from '../types'
-import { SNAP_TO_ROUTE_M, buildRoute, buildTimeline, nearestOnRoute, parseGpx, placePhotos, routeStats, sampleAtDistance } from './index'
+import { SNAP_TO_ROUTE_M, buildRoute, buildTimeline, nearestOnRoute, parseGpx, photoPosition, placePhotos, routeStats, sampleAtDistance } from './index'
 
 const t0 = 1_700_000_000_000
 const MIN = 60_000
@@ -34,6 +34,16 @@ const poi = (id: number, routeDistanceM: number, passedAt: number | null): PoiOn
 })
 
 const fixture = (name: string) => parseGpx(readFileSync(`tests/fixtures/${name}`, 'utf8')).points
+
+test('photo pins keep recorded GPS and altitude independent of progress on the track', () => {
+  const recorded = photo({ takenAt: t0, gps: gps(122, 24) })
+  const estimated = photo({ takenAt: t0 })
+  const [first, second] = placePhotos([recorded, estimated], straight())
+  expect(first).toMatchObject({ source: 'track', lon: 121, ele: 1000, routeDistanceM: 0 })
+  expect(photoPosition({ ...recorded, placement: first! })).toEqual(recorded.gps)
+  expect(photoPosition({ ...estimated, placement: second! })).toMatchObject({ lon: 121, ele: 1000 })
+  expect(photoPosition(photo({}))).toBeNull()
+})
 
 describe('placePhotos', () => {
   test('ported Swift cases with time-on-track first', () => {

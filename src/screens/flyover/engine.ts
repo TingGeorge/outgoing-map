@@ -1,5 +1,5 @@
 import type { JumpToOptions, LngLat, Map as MapLibreMap, Marker } from 'maplibre-gl'
-import type { Placement } from '../../types'
+import type { TrackPoint } from '../../types'
 import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
@@ -107,7 +107,7 @@ export function startFlight(
   container: HTMLElement,
   path: Path,
   timeline: Timeline,
-  stops: Exclude<Placement, { source: 'none' }>[],
+  stops: Pick<TrackPoint, 'lat' | 'lon' | 'ele'>[],
   reducedMotion: boolean,
   hooks: FlightHooks,
 ): Flight {
@@ -308,7 +308,7 @@ export function startFlight(
     chase.pitch = o.pitch!
     chase.bearing = o.bearing!
 
-    info.eleM = Number.isNaN(ele) ? targetAlt / TERRAIN_EXAGGERATION : ele
+    info.eleM = ele
     info.time = time
     point[0] = routeLon
     point[1] = routeLat

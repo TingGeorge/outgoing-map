@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { photoPosition } from '../../core'
 import { TEXT_LIMITS, deletePhoto, getPhotoUrl, updatePhoto, updateTrip } from '../../storage'
 import type { Photo } from '../../types'
 import {
@@ -19,7 +20,7 @@ import {
 import { useAutosave } from './drafts'
 import { useBackToClose } from './overlays'
 import { release } from './urls'
-import { photoAlt, photoEle, placementLabel } from './text'
+import { photoAlt } from './text'
 import s from './journal.module.css'
 
 interface Props {
@@ -96,7 +97,7 @@ export function Viewer({ photos, photoId, tripId, coverId, onSelect, onClose, re
 
   if (!photo) return null
 
-  const ele = photoEle(photo)
+  const position = photoPosition(photo)
   const isCover = coverId === photo.id
 
   const setCover = async () => {
@@ -180,14 +181,14 @@ export function Viewer({ photos, photoId, tripId, coverId, onSelect, onClose, re
 
       <div className={s.viewerPanel}>
         <p className={s.viewerMeta}>
-          {photo.takenAt !== null && (
+          {photo.takenAt !== null ? (
             <span>
               {formatDate(photo.takenAt)}　{formatTime(photo.takenAt)}
             </span>
-          )}
-          {ele !== null && <span>海拔 {formatMetres(ele)} 公尺</span>}
+          ) : <span>拍攝時間不詳</span>}
+          <span>{position?.ele == null ? '海拔不詳' : `${photo.gps ? '照片海拔' : '軌跡海拔'} ${formatMetres(position.ele)} 公尺`}</span>
         </p>
-        <p className={s.viewerPlace}>在路線上的位置：{placementLabel(photo)}</p>
+        <p className={s.viewerPlace}>{photo.gps ? '位置來自照片 GPS' : position ? '位置依拍攝時間及軌跡推估' : '照片位置不詳'}</p>
 
         <Caption key={photo.id} photo={photo} reload={reload} />
 

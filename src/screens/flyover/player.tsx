@@ -205,7 +205,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
 
     setPhase('loading')
 
-    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops.map((p) => p.placement), reduced, {
+    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops.map((p) => p.position), reduced, {
       ready: () => setPhase('ready'),
       fail: (reason) => setPhase(reason),
       tileTrouble: setTrouble,
@@ -246,7 +246,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
 
         if (!Object.is(steps.eleM, last.eleM) && eleRef.current) {
           last.eleM = steps.eleM
-          eleRef.current.textContent = Number.isNaN(steps.eleM) ? '' : `海拔 ${formatMetres(steps.eleM)} 公尺`
+          eleRef.current.textContent = Number.isNaN(steps.eleM) ? '海拔不詳' : `海拔 ${formatMetres(steps.eleM)} 公尺`
         }
 
         const x = Math.round(info.fraction * W * 2) / 2

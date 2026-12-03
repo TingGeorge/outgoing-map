@@ -154,46 +154,52 @@ test('with a GPX whose times are not real, the clock shows only the shown photo\
   await expect(clock).toHaveText('07:20')
 })
 
-test('an undated off-track photo points to its own pin and does not borrow the track clock', async ({ page }) => {
-  await fakeImagery(page)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'f'.repeat(32)))
-  await page.goto('./#/settings')
+for (const scenario of [
+  { title: 'an undated off-track photo does not borrow the track clock or elevation', time: null, ele: null, clock: '拍攝時間不詳', hud: '海拔不詳' },
+  { title: 'a timed off-track photo keeps its own GPS and elevation at a timed stop', time: Date.UTC(2026, 9, 31, 4, 30), ele: 777, clock: '12:30', hud: '12:30海拔 777 公尺' },
+]) {
+  test(scenario.title, async ({ page }) => {
+    await fakeImagery(page)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'f'.repeat(32)))
+    await page.goto('./#/settings')
 
-  const file = 'photos/offtrack.jpg'
-  const photo = { id: 'offtrack', file, fileName: 'photo.jpg', takenAt: null, caption: '', gps: { lat: 24, lon: 121.04, ele: null, heading: null } }
-  const start = Date.UTC(2026, 9, 31, 4)
-  const track = [
-    { lat: 24, lon: 121, ele: 100, time: start },
-    { lat: 24, lon: 121.01, ele: 150, time: start + 3_600_000 },
-  ]
-  const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos: [photo] }
-  const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), [file]: readFileSync('tests/fixtures/hehuan-0720-gps.jpg') })
-  await page.locator('input[type=file]').setInputFiles({ name: 'trip.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
-  await page.waitForURL('**/#/trip/*')
-  await open(page, page.url().split('/').at(-1)!)
-  await page.getByRole('button', { name: '下一張照片' }).click()
+    const file = 'photos/offtrack.jpg'
+    const photo = { id: 'offtrack', file, fileName: 'photo.jpg', takenAt: scenario.time, caption: '', gps: { lat: 24, lon: 121.04, ele: scenario.ele, heading: null } }
+    const start = Date.UTC(2026, 9, 31, 4)
+    const track = [
+      { lat: 24, lon: 121, ele: 100, time: start },
+      { lat: 24, lon: 121.01, ele: 150, time: start + 3_600_000 },
+    ]
+    const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos: [photo] }
+    const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), [file]: readFileSync('tests/fixtures/hehuan-0720-gps.jpg') })
+    await page.locator('input[type=file]').setInputFiles({ name: 'trip.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
+    await page.waitForURL('**/#/trip/*')
+    await open(page, page.url().split('/').at(-1)!)
+    await page.getByRole('button', { name: '下一張照片' }).click()
 
-  await expect(popup(page)).toContainText('拍攝時間不詳')
-  await expect(page.locator('span:has(> span[aria-hidden="true"])')).toBeHidden()
+    await expect(popup(page)).toContainText(scenario.clock)
+    const hud = page.locator('[class*="_pill_"]')
+    await expect(hud).toHaveText(scenario.hud)
 
-  const pin = page.locator('.maplibregl-marker[class*="_stop_"]')
-  const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
-  await expect(pin).toBeInViewport()
-  const center = async (marker: typeof pin) => {
-    const box = (await marker.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
-  const at = await center(pin)
-  const routeEnd = await center(hiker)
-  expect(Math.hypot(at.x - routeEnd.x, at.y - routeEnd.y)).toBeGreaterThan(100)
-  const leader = page.locator('svg[class*="leaderLayer"] path')
-  await expect.poll(() => leader.evaluate((el, at) => {
-    const line = el as SVGPathElement
-    const end = line.getPointAtLength(line.getTotalLength())
-    return Math.hypot(end.x - at.x, end.y - at.y)
-  }, at)).toBeCloseTo(14, -1)
-})
+    const pin = page.locator('.maplibregl-marker[class*="_stop_"]')
+    const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
+    await expect(pin).toBeInViewport()
+    const center = async (marker: typeof pin) => {
+      const box = (await marker.boundingBox())!
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    const at = await center(pin)
+    const routeEnd = await center(hiker)
+    expect(Math.hypot(at.x - routeEnd.x, at.y - routeEnd.y)).toBeGreaterThan(100)
+    const leader = page.locator('svg[class*="leaderLayer"] path')
+    await expect.poll(() => leader.evaluate((el, at) => {
+      const line = el as SVGPathElement
+      const end = line.getPointAtLength(line.getTotalLength())
+      return Math.hypot(end.x - at.x, end.y - at.y)
+    }, at)).toBeCloseTo(14, -1)
+  })
+}
 
 test('close and Escape return to the journal, also when the player was opened from a link', async ({ page }) => {
   const { id } = await seed(page, { photos: false })
