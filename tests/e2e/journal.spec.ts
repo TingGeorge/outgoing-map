@@ -151,11 +151,19 @@ test.describe('with a fake key', () => {
     await page.getByRole('button', { name: '儲存' }).click()
     await expect(page.getByText('請幫這篇回憶取個名字')).toBeVisible()
 
+    // Refresh as soon as the saved name is visible, while dialog history might still be settling.
+    const oldDocument = await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('h1')?.textContent !== '合歡北峰，看雲去') return
+        observer.disconnect()
+        location.reload()
+      })
+      observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+      return performance.timeOrigin
+    })
     await field.fill('合歡北峰，看雲去')
     await page.getByRole('button', { name: '儲存' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('合歡北峰，看雲去')
-
-    await page.reload()
+    await page.waitForFunction((before) => performance.timeOrigin !== before, oldDocument)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('合歡北峰，看雲去')
   })
 

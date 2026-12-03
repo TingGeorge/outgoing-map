@@ -35,7 +35,7 @@ import { useTripActions } from './actions'
 import { routeSections } from './sections'
 import { short } from './text'
 import { applyDrafts } from './drafts'
-import { useBackToClose, useOverlayHome } from './overlays'
+import { afterOverlays, useBackToClose, useOverlayHome } from './overlays'
 import { Diary } from './Diary'
 import { MapHero, type Scrub } from './MapHero'
 import { Profile } from './Profile'
@@ -351,8 +351,8 @@ function TitleDialog({ open, trip, onClose, reload }: { open: boolean; trip: Tri
 
     try {
       await updateTrip(trip.id, { title })
-      await reload()
       onClose()
+      afterOverlays(() => void reload())
     } catch (e) {
       toast((e as Error).message, { tone: 'error' })
     } finally {
