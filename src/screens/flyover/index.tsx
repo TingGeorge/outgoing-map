@@ -11,11 +11,13 @@ export interface FlyoverScreenProps {
   tripId: string
 }
 
+type PlacedPhoto = Photo & { placement: Exclude<Photo['placement'], { source: 'none' }> }
+
 export interface FlightData {
   trip: Trip
   path: Path
   timeline: Timeline
-  stops: Photo[]
+  stops: PlacedPhoto[]
   profile: ElevationProfile | null
 }
 
@@ -29,7 +31,7 @@ async function load(tripId: string): Promise<Load> {
   if (route.points.length < 2 || route.totalDistanceM < 1) return { kind: 'short', trip }
 
   const stops = photos
-    .filter((p) => p.placement.source !== 'none')
+    .filter((p): p is PlacedPhoto => p.placement.source !== 'none')
     .sort((a, b) => routeDistance(a) - routeDistance(b))
 
   return {
@@ -44,7 +46,7 @@ async function load(tripId: string): Promise<Load> {
   }
 }
 
-const routeDistance = (p: Photo) => (p.placement.source === 'none' ? 0 : p.placement.routeDistanceM)
+const routeDistance = (p: PlacedPhoto) => p.placement.routeDistanceM
 
 export function FlyoverScreen({ tripId }: FlyoverScreenProps) {
   const [state, setState] = useState<Load>({ kind: 'loading' })

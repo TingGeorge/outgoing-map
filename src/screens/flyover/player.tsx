@@ -99,7 +99,7 @@ function PhotoPop({ photo, index, onOpen }: { photo: Photo; index: number; onOpe
         alt={photo.caption || '沿途的照片'}
         src={url}
         caption={photo.caption || undefined}
-        meta={photo.takenAt !== null ? formatTime(photo.takenAt) : undefined}
+        meta={photo.takenAt !== null ? formatTime(photo.takenAt) : '拍攝時間不詳'}
         tilt={index % 2 ? 3 : -3}
       />
     </button>
@@ -201,17 +201,16 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
     const last = { distanceM: -1, minute: -1, eleM: -1, percent: -1, x: -1 }
     const steps: HudSteps = { distanceM: 0, eleM: NaN, minute: NaN }
     const pointer = { pop: null as HTMLDivElement | null, x: NaN, y: NaN, next: 0 }
-    let shownTime = NaN
-    const hasTime = !Number.isNaN(data.path.time[0]!) || !Number.isNaN(data.path.time[data.path.count - 1]!)
+    let shownPhoto: Photo | undefined
 
     setPhase('loading')
 
-    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops.map((p) => (p.placement.source === 'none' ? 0 : p.placement.routeDistanceM)), reduced, {
+    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops.map((p) => p.placement), reduced, {
       ready: () => setPhase('ready'),
       fail: (reason) => setPhase(reason),
       tileTrouble: setTrouble,
       state: (next) => {
-        shownTime = data.stops[next.shown]?.takenAt ?? NaN
+        shownPhoto = data.stops[next.shown]
         setFlight(next)
         if (next.shown >= 0) {
           setShownPhoto(next.shown)
@@ -230,7 +229,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
       frame: (info) => {
         fractionRef.current = info.fraction
 
-        hudSteps(info.distanceM, info.eleM, Number.isNaN(shownTime) ? info.time : shownTime, steps)
+        hudSteps(info.distanceM, info.eleM, shownPhoto ? (shownPhoto.takenAt ?? NaN) : info.time, steps)
 
         if (!Object.is(steps.distanceM, last.distanceM) && distanceRef.current) {
           last.distanceM = steps.distanceM
@@ -238,7 +237,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
           distanceRef.current.dataset.distanceM = String(steps.distanceM)
         }
 
-        const minute = hasTime || !Number.isNaN(shownTime) ? steps.minute : NaN
+        const minute = steps.minute
         if (!Object.is(minute, last.minute) && clockRef.current) {
           last.minute = minute
           clockRef.current.textContent = Number.isNaN(minute) ? '' : formatTime(minute)
@@ -333,7 +332,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         subtitle: formatDateRange(data.trip.startAt, data.trip.endAt),
         stops: data.stops.map((p) => ({
           caption: p.caption,
-          meta: p.takenAt !== null ? formatTime(p.takenAt) : undefined,
+          meta: p.takenAt !== null ? formatTime(p.takenAt) : '拍攝時間不詳',
           url: () => getPhotoUrl(p.id, 'thumb'),
         })),
         attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],

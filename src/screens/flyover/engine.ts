@@ -1,4 +1,5 @@
 import type { JumpToOptions, LngLat, Map as MapLibreMap, Marker } from 'maplibre-gl'
+import type { Placement } from '../../types'
 import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
@@ -106,7 +107,7 @@ export function startFlight(
   container: HTMLElement,
   path: Path,
   timeline: Timeline,
-  stopsM: number[],
+  stops: Exclude<Placement, { source: 'none' }>[],
   reducedMotion: boolean,
   hooks: FlightHooks,
 ): Flight {
@@ -210,6 +211,8 @@ export function startFlight(
     map!.setPadding({ top: Math.max(0, 2 * y - h), bottom: Math.max(0, h - 2 * y), left: 0, right: 0 })
   }
 
+  const stopPoints: [number, number][] = stops.map(({ lon, lat }) => [lon, lat])
+
   const computeOverview = () => {
     const m = map!
     let w = Infinity
@@ -222,6 +225,13 @@ export function startFlight(
       e = Math.max(e, path.lon[i]!)
       s = Math.min(s, path.lat[i]!)
       n = Math.max(n, path.lat[i]!)
+    }
+
+    for (const [lon, lat] of stopPoints) {
+      w = Math.min(w, lon)
+      e = Math.max(e, lon)
+      s = Math.min(s, lat)
+      n = Math.max(n, lat)
     }
 
     const insets = hooks.insets()
@@ -251,14 +261,19 @@ export function startFlight(
     if (sectionNow !== section) snap = true
     section = sectionNow
 
-    const lon = path.lon[i]! + (path.lon[i + 1]! - path.lon[i]!) * k
-    const lat = path.lat[i]! + (path.lat[i + 1]! - path.lat[i]!) * k
-    const ele = path.ele[i]! + (path.ele[i + 1]! - path.ele[i]!) * k
+    const routeLon = path.lon[i]! + (path.lon[i + 1]! - path.lon[i]!) * k
+    const routeLat = path.lat[i]! + (path.lat[i + 1]! - path.lat[i]!) * k
+    const routeEle = path.ele[i]! + (path.ele[i + 1]! - path.ele[i]!) * k
     const time = path.time[i]! + (path.time[i + 1]! - path.time[i]!) * k
     const heading = path.heading[i]! + angleDelta(path.heading[i]!, path.heading[i + 1]!) * k
 
     bearing = snap ? heading : easeAngle(bearing, heading, dt)
 
+    // The hiker follows the track even when the camera visits a photo outside it.
+    const photo = stops[sample.stop]
+    const lon = photo?.lon ?? routeLon
+    const lat = photo?.lat ?? routeLat
+    const ele = photo ? (photo.ele ?? NaN) : routeEle
     const fallback = Number.isNaN(ele) ? 0 : ele * TERRAIN_EXAGGERATION
     const targetAlt = terrainAt(lon, lat) ?? fallback
 
@@ -295,8 +310,8 @@ export function startFlight(
 
     info.eleM = Number.isNaN(ele) ? targetAlt / TERRAIN_EXAGGERATION : ele
     info.time = time
-    point[0] = lon
-    point[1] = lat
+    point[0] = routeLon
+    point[1] = routeLat
     hiker!.setLngLat(point)
   }
 
@@ -373,13 +388,13 @@ export function startFlight(
     info.stopY = NaN
 
     if (sample.stop >= 0) {
-      const at = m.project(hiker!.getLngLat())
+      const at = m.project(stopPoints[sample.stop]!)
       info.stopX = at.x
       info.stopY = at.y
     }
 
-    hooks.frame(info)
     emit()
+    hooks.frame(info)
     if (draw) m.triggerRepaint()
   }
 
@@ -390,11 +405,6 @@ export function startFlight(
     snap = true
     blendTo(ms)
   }
-
-  const stopPoints: [number, number][] = stopsM.map((at) => {
-    const i = Math.round(Math.min(at / (path.stepM || 1), path.count - 1))
-    return [path.lon[i]!, path.lat[i]!]
-  })
 
   const capturePoint: [number, number] = [0, 0]
   const view: CaptureView = {

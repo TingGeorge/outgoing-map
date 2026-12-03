@@ -263,7 +263,11 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       const age = now - changedAt
       const appear = current >= 0 ? easeOut(Math.min(age / POP_IN_MS, 1)) : 1 - Math.min(age / POP_OUT_MS, 1)
       if (current < 0 && age >= POP_OUT_MS) leaving = -1
-      else polaroid(ctx, k, showing, appear, hiker)
+      else {
+        const [lon, lat] = view.stops[showing]!
+        const pin = view.project(lon, lat)
+        polaroid(ctx, k, showing, appear, { x: ox + pin.x * m, y: oy + pin.y * m })
+      }
     }
 
     titleCard(ctx, k, W, overlay.title, `${overlay.subtitle}${overlay.subtitle ? '　' : ''}${overlay.status(view.info)}`)
@@ -283,7 +287,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     }
   }
 
-  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, hiker: { x: number; y: number }) {
+  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number }) {
     const stop = overlay.stops[i]!
     const img = pics.get(i)?.img ?? null
     const fw = c.canvas.width / k
@@ -344,8 +348,8 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
 
     const ax = px + pw * 0.55
     const ay = py + ph - 6 * k
-    const hx = hiker.x
-    const hy = hiker.y
+    const hx = pin.x
+    const hy = pin.y
     const dx = hx - ax
     const dy = hy - ay
     const len = Math.hypot(dx, dy)
