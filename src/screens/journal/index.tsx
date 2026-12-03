@@ -289,7 +289,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
           </Notice>
         )}
 
-        {profile && <Profile profile={profile} scrub={scrub} gaps={gaps} />}
+        {profile && <Profile route={route} profile={profile} scrub={scrub} gaps={gaps} />}
 
         {timeline.length > 0 ? (
           <Timeline items={timeline} loop={loop} onOpen={setViewing} />

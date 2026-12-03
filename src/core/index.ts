@@ -10,6 +10,7 @@ export {
   elevationProfile,
   isRouteGap,
   nearestOnRoute,
+  profileElevationAt,
   routeStats,
   sampleAtDistance,
   sampleAtTime,

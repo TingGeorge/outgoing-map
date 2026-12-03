@@ -10,6 +10,7 @@ import {
   isRouteGap,
   nearestOnRoute,
   parseGpx,
+  profileElevationAt,
   routeStats,
   sampleAtDistance,
   sampleAtTime,
@@ -394,16 +395,33 @@ describe('elevationProfile', () => {
     expect(profile).toMatchObject({ totalDistanceM: route.totalDistanceM, minEleM: 2994, maxEleM: 3424 })
   })
 
-  test('downsamples evenly by distance', () => {
+  test('keeps the recorded summit between regular distance samples', () => {
     const route = buildRoute(fixture('hehuan-north.gpx'), [])
     const profile = elevationProfile(route, 20)!
     const step = route.totalDistanceM / 19
 
-    expect(profile.samples).toHaveLength(20)
-    profile.samples.forEach((s, i) => expect(s.distanceM).toBeCloseTo(i * step, 6))
+    const summit = route.points.find(p => p.ele === profile.maxEleM)!
+    expect(profile.samples).toContainEqual({ distanceM: summit.distanceM, ele: summit.ele })
+    const regular = profile.samples.filter(s => s.distanceM !== summit.distanceM)
+    expect(regular).toHaveLength(20)
+    regular.forEach((s, i) => expect(s.distanceM).toBeCloseTo(i * step, 6))
     expect(profile.samples[0]!.ele).toBe(2995)
-    expect(profile.samples[19]!.ele).toBe(2994)
+    expect(profile.samples.at(-1)!.ele).toBe(2994)
     expect(profile.maxEleM).toBe(3424)
+  })
+
+  test('touch interpolates recorded heights only inside the measured part of each section', () => {
+    const first = [null, 100, null, 300, null].map((h, i) => tp(121 + i * 0.001, h))
+    const second = [null, 700].map((h, i) => ({ ...tp(121.1 + i * 0.001, h), segment: 1 }))
+    const route = buildRoute([...first, ...second], [])
+    const at = (i: number) => route.points[i]!.distanceM
+    expect(profileElevationAt(route, at(0))).toBeNull()
+    expect(profileElevationAt(route, at(1))).toBe(100)
+    expect(profileElevationAt(route, at(2))).toBeCloseTo(200)
+    expect(profileElevationAt(route, at(3))).toBe(300)
+    expect(profileElevationAt(route, at(4))).toBeNull()
+    expect(profileElevationAt(route, (at(5) + at(6)) / 2)).toBeNull()
+    expect(profileElevationAt(route, at(6))).toBe(700)
   })
 
   test('null without elevation, partial elevation is interpolated', () => {
@@ -430,6 +448,6 @@ describe('scale', () => {
     for (let i = 0; i < 200; i++) nearestOnRoute(route, { lat: 24.01, lon: 121 + i * 0.01 })
 
     expect(performance.now() - started).toBeLessThan(2000)
-    expect(elevationProfile(route)!.samples).toHaveLength(200)
+    expect(elevationProfile(route)!.samples.length).toBeLessThanOrEqual(201)
   })
 })
