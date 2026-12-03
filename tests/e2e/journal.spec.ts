@@ -935,6 +935,20 @@ test.describe('a recording gap', () => {
   })
 })
 
+test('the touched mileage on a sparsely recorded climb matches the map position', async ({ page }) => {
+  await useFakeKey(page)
+  const xml = '<gpx><trk><trkseg><trkpt lat="24" lon="121"><ele>100</ele></trkpt><trkpt lat="24" lon="121.02"><ele>300</ele></trkpt></trkseg></trk></gpx>'
+  const id = await seed(page, { photos: [], gpxXml: xml })
+  await openTrip(page, id)
+  const chart = page.getByRole('img', { name: /海拔剖面/ })
+  await chart.scrollIntoViewIfNeeded()
+  const box = (await chart.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2)
+  await expect(page.getByText('0.8 公里・180 公尺', { exact: true })).toBeVisible()
+  await page.mouse.move(box.x, box.y - 10)
+  await expect(page.getByText('最高 300 公尺', { exact: true })).toBeVisible()
+})
+
 test.describe('multi-day trips', () => {
   test.beforeEach(async ({ page }) => {
     await useFakeKey(page)

@@ -394,15 +394,18 @@ describe('elevationProfile', () => {
     expect(profile).toMatchObject({ totalDistanceM: route.totalDistanceM, minEleM: 2994, maxEleM: 3424 })
   })
 
-  test('downsamples evenly by distance', () => {
+  test('keeps the recorded summit between regular distance samples', () => {
     const route = buildRoute(fixture('hehuan-north.gpx'), [])
     const profile = elevationProfile(route, 20)!
     const step = route.totalDistanceM / 19
 
-    expect(profile.samples).toHaveLength(20)
-    profile.samples.forEach((s, i) => expect(s.distanceM).toBeCloseTo(i * step, 6))
+    const summit = route.points.find(p => p.ele === profile.maxEleM)!
+    expect(profile.samples).toContainEqual({ distanceM: summit.distanceM, ele: summit.ele })
+    const regular = profile.samples.filter(s => s.distanceM !== summit.distanceM)
+    expect(regular).toHaveLength(20)
+    regular.forEach((s, i) => expect(s.distanceM).toBeCloseTo(i * step, 6))
     expect(profile.samples[0]!.ele).toBe(2995)
-    expect(profile.samples[19]!.ele).toBe(2994)
+    expect(profile.samples.at(-1)!.ele).toBe(2994)
     expect(profile.maxEleM).toBe(3424)
   })
 
@@ -430,6 +433,6 @@ describe('scale', () => {
     for (let i = 0; i < 200; i++) nearestOnRoute(route, { lat: 24.01, lon: 121 + i * 0.01 })
 
     expect(performance.now() - started).toBeLessThan(2000)
-    expect(elevationProfile(route)!.samples).toHaveLength(200)
+    expect(elevationProfile(route)!.samples.length).toBeLessThanOrEqual(201)
   })
 })

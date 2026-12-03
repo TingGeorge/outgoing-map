@@ -346,10 +346,14 @@ export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | nu
 }
 
 export function elevationProfile(route: Route, samples = 200): ElevationProfile | null {
-  const sections: { distanceM: number; ele: number }[][] = [[]]
+  const sections: ElevationSample[][] = [[]]
+  let summit: ElevationSample | undefined
   for (const [i, p] of route.points.entries()) {
     if (i && isRouteGap(route.points[i - 1]!, p)) sections.push([])
-    if (p.ele !== null) sections.at(-1)!.push({ distanceM: p.distanceM, ele: p.ele })
+    if (p.ele === null) continue
+    const point = { distanceM: p.distanceM, ele: p.ele }
+    sections.at(-1)!.push(point)
+    if (!summit || point.ele > summit.ele) summit = point
   }
 
   const out: ElevationSample[] = []
@@ -368,9 +372,17 @@ export function elevationProfile(route: Route, samples = 200): ElevationProfile 
     if (section.length <= count) {
       for (const p of section) out.push(p)
     } else {
+      // The regular grid can miss a narrow summit and make a different hill look tallest.
+      let peak = summit && section.includes(summit) ? summit : undefined
       let j = 0
       for (let i = 0; i < count; i++) {
-        const d = start + length * i / (count - 1)
+        const d = i === count - 1 ? section.at(-1)!.distanceM : start + length * i / (count - 1)
+        if (peak && peak.distanceM <= d) {
+          const onGrid = peak.distanceM === d
+          out.push(peak)
+          peak = undefined
+          if (onGrid) continue
+        }
         while (j < section.length - 2 && section[j + 1]!.distanceM < d) j++
         const a = section[j]!
         const b = section[j + 1]!

@@ -1,5 +1,6 @@
 import { useMemo, useState, type PointerEvent, type RefObject } from 'react'
-import type { ElevationProfile } from '../../types'
+import { sampleAtDistance } from '../../core'
+import type { ElevationProfile, Route } from '../../types'
 import { formatKm, formatMetres } from '../../ui'
 import type { Scrub } from './MapHero'
 import s from './journal.module.css'
@@ -10,12 +11,13 @@ const TOP = 8
 const BOTTOM = 6
 
 interface Props {
+  route: Route
   profile: ElevationProfile
   scrub: RefObject<Scrub | null>
   gaps: number[]
 }
 
-export function Profile({ profile, scrub, gaps }: Props) {
+export function Profile({ route, profile, scrub, gaps }: Props) {
   const { samples, totalDistanceM, minEleM, maxEleM } = profile
   const [at, setAt] = useState<number | null>(null)
 
@@ -39,7 +41,7 @@ export function Profile({ profile, scrub, gaps }: Props) {
   }, [profile])
 
   const top = samples.reduce((a, b) => (b.ele > a.ele ? b : a))
-  const point = at === null ? null : nearest(samples, at)
+  const point = at === null ? null : sampleAtDistance(route, at)
 
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -57,8 +59,8 @@ export function Profile({ profile, scrub, gaps }: Props) {
     <section className={s.profile} aria-labelledby="journal-profile">
       <div className={s.profileHead}>
         <h2 id="journal-profile">海拔變化</h2>
-        <span aria-hidden={point !== null}>
-          {point ? `${formatKm(point.distanceM)} 公里・${formatMetres(point.ele)} 公尺` : `最高 ${formatMetres(maxEleM)} 公尺`}
+        <span>
+          {point ? `${formatKm(point.distanceM)} 公里・${point.ele === null ? '海拔不詳' : `${formatMetres(point.ele)} 公尺`}` : `最高 ${formatMetres(maxEleM)} 公尺`}
         </span>
       </div>
       <div className={s.chartWrap}>
@@ -82,12 +84,8 @@ export function Profile({ profile, scrub, gaps }: Props) {
           {point && <line x1={x(point.distanceM)} x2={x(point.distanceM)} y1={0} y2={H} stroke="var(--color-ink-muted)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         </svg>
         <span className={s.profileDot} style={{ left: `${(x(top.distanceM) / W) * 100}%`, top: `${(y(top.ele) / H) * 100}%` }} aria-hidden="true" />
-        {point && <span className={s.profileScrub} style={{ left: `${(x(point.distanceM) / W) * 100}%`, top: `${(y(point.ele) / H) * 100}%` }} aria-hidden="true" />}
+        {point?.ele != null && <span className={s.profileScrub} style={{ left: `${(x(point.distanceM) / W) * 100}%`, top: `${(y(point.ele) / H) * 100}%` }} aria-hidden="true" />}
       </div>
     </section>
   )
-}
-
-function nearest<T extends { distanceM: number }>(samples: T[], d: number): T {
-  return samples.reduce((a, b) => (Math.abs(b.distanceM - d) < Math.abs(a.distanceM - d) ? b : a))
 }
