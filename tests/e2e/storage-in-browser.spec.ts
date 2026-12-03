@@ -325,18 +325,21 @@ test('a newer database version opened in another tab is not blocked, and this ta
 
   const other = await context.newPage()
   await other.goto('./')
-  const opened = await other.evaluate(
-    () =>
-      new Promise<string>((resolve) => {
-        const req = indexedDB.open('hiking-memories', 5)
-        req.onblocked = () => resolve('blocked')
-        req.onsuccess = () => {
-          req.result.close()
-          resolve('opened')
-        }
-        req.onerror = () => resolve('error')
-      }),
-  )
+  const opened = await other.evaluate(async () => {
+    const database = (await indexedDB.databases()).find((db) => db.name === 'hiking-memories')
+    if (!database?.version) throw new Error('找不到已建立的行程資料庫')
+
+    const nextVersion = database.version + 1
+    return new Promise<string>((resolve) => {
+      const req = indexedDB.open('hiking-memories', nextVersion)
+      req.onblocked = () => resolve('blocked')
+      req.onsuccess = () => {
+        req.result.close()
+        resolve('opened')
+      }
+      req.onerror = () => resolve('error')
+    })
+  })
 
   const message = await page.evaluate(async (STORAGE) => (await import(STORAGE)).listTrips().then(() => 'ok', (e: Error) => e.message), STORAGE)
 
