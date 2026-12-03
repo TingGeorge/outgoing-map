@@ -3,6 +3,7 @@ import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
   CLEARANCE_FRACTIONS,
+  advancePlayback,
   angleDelta,
   easeAngle,
   requiredCameraAltitude,
@@ -305,11 +306,12 @@ export function startFlight(
     const m = map
     if (!m || !isReady) return
 
-    const dt = Math.min(now - last, 100) / 1000
+    const elapsed = Math.max(0, now - last) / 1000
+    const dt = Math.min(elapsed, 0.1)
     last = now
 
     const frozen = transition?.freeze === true
-    if (playing && !frozen) t += dt * speed
+    if (playing && !frozen) t = advancePlayback(timeline, t, elapsed * speed)
 
     if (playing && t >= timeline.duration) {
       t = timeline.duration
@@ -384,6 +386,7 @@ export function startFlight(
   }
 
   const goTo = (time: number, ms: number) => {
+    last = performance.now()
     t = Math.min(Math.max(time, 0), timeline.duration)
     if (ended && t < timeline.duration) ended = false
     mode = 'chase'
@@ -463,6 +466,7 @@ export function startFlight(
     play() {
       if (!map || !isReady || playing) return
 
+      last = performance.now()
       if (ended || t >= timeline.duration) {
         t = 0
         ended = false

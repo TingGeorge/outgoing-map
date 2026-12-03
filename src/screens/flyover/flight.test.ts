@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { buildRoute } from '../../core'
 import { formatKm, formatMetres, formatTime } from '../../ui'
 import {
+  advancePlayback,
   angleDelta,
   buildTimeline,
   easeAngle,
@@ -19,6 +20,17 @@ import {
 const at = (tl: ReturnType<typeof buildTimeline>, t: number) => sampleTimeline(tl, t, { distanceM: 0, stop: -1 })
 
 describe('timeline', () => {
+  test('sparse frames advance at wall-clock speed without skipping entire photo stops', () => {
+    const route = buildTimeline(500, [])
+    let t = 0
+    for (let i = 0; i < 48; i++) t = advancePlayback(route, t, 0.25 * 4)
+    expect(t).toBe(route.duration)
+    const photos = buildTimeline(500, [100, 100])
+    const first = photos.stopTimes[0]!
+    expect(advancePlayback(photos, first - 1, 12)).toBe(first)
+    expect(advancePlayback(photos, first, 12)).toBe(photos.stopTimes[1])
+  })
+
   test('travel time stays between 40 and 90 seconds', () => {
     expect(travelSeconds(500)).toBe(40)
     expect(travelSeconds(5000)).toBe(60)

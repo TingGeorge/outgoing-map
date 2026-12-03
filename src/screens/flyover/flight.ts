@@ -142,6 +142,7 @@ interface Segment {
 }
 
 export interface Timeline {
+  holdS: number
   duration: number
   stopTimes: number[]
   segments: Segment[]
@@ -184,7 +185,17 @@ export function buildTimeline(totalM: number, stopsM: number[], { travelS = trav
 
   moveTo(totalM)
 
-  return { duration: t, stopTimes, segments, accel }
+  return { duration: t, stopTimes, segments, accel, holdS }
+}
+
+export function advancePlayback(timeline: Timeline, from: number, elapsed: number): number {
+  const target = Math.min(timeline.duration, from + elapsed)
+  // If a single stalled frame spans an entire photo stop, show that photo on this frame.
+  if (elapsed >= timeline.holdS && timeline.holdS > 0) {
+    const next = timeline.stopTimes.find((t) => t > from)
+    if (next !== undefined && next + timeline.holdS <= target) return next
+  }
+  return target
 }
 
 export interface TimelineSample {
