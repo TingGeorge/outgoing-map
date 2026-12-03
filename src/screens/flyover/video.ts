@@ -94,7 +94,7 @@ const COLOR = {
   ground: '#E9E6D6',
 }
 
-const POP_IN_MS = 320
+const MIN_VISIBLE_MS = 250
 const POP_OUT_MS = 200
 const HOLD_END_MS = 700
 
@@ -121,6 +121,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
   let current = -1
   let leaving = -1
   let changedAt = 0
+  let photoVisibleAt = 0
   let lastProgress = -1
   let lastSecond = -1
 
@@ -204,12 +205,13 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
   }
 
   const draw = (view: CaptureView) => {
-    if (finished) return
+    if (finished) return false
 
     try {
-      paint(view)
+      return paint(view)
     } catch {
       fail()
+      return false
     }
   }
 
@@ -218,7 +220,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       sized = true
       const size = videoSize(view.canvas.width, view.canvas.height)
       start(size.width, size.height)
-      if (finished) return
+      if (finished) return false
     }
 
     const W = out.width
@@ -258,12 +260,13 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
         current = -1
       }
       changedAt = now
+      photoVisibleAt = 0
     }
 
     const showing = current >= 0 ? current : leaving
     if (showing >= 0) {
       const age = now - changedAt
-      const appear = current >= 0 ? easeOut(Math.min(age / POP_IN_MS, 1)) : 1 - Math.min(age / POP_OUT_MS, 1)
+      const appear = current >= 0 ? 1 : 1 - Math.min(age / POP_OUT_MS, 1)
       if (current < 0 && age >= POP_OUT_MS) leaving = -1
       else {
         const at = view.stops[showing]
@@ -287,6 +290,12 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       settledAt ||= now
       if (now - settledAt >= HOLD_END_MS) finish()
     }
+
+    const pic = pics.get(current)
+    if (current < 0 || pic?.failed) return true
+    if (!pic?.img) return false
+    photoVisibleAt ||= now
+    return now - photoVisibleAt >= MIN_VISIBLE_MS
   }
 
   function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number } | null) {
@@ -439,10 +448,6 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       end()
     },
   }
-}
-
-function easeOut(k: number) {
-  return 1 - (1 - k) ** 3
 }
 
 function dot(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, ring: string, width: number, shadow: number) {

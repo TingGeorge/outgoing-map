@@ -508,14 +508,16 @@ test('export as video records the whole flight and offers the file', async ({ pa
   const exportButton = page.getByRole('button', { name: '匯出影片' })
   test.skip((await exportButton.count()) === 0, 'this browser cannot record a canvas')
 
-  const recordedLabels = await page.evaluateHandle(() => {
+  const recording = await page.evaluateHandle(() => {
     const labels = new Set<string>()
+    const firstOpacity = new Map<string, number>()
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
-      labels.add(args[0])
+      if (/^\d\d:\d\d$/.test(args[0]) && !firstOpacity.has(args[0])) firstOpacity.set(args[0], this.globalAlpha)
+      if (this.globalAlpha === 1) labels.add(args[0])
       return fillText.apply(this, args)
     }
-    return labels
+    return { labels, firstOpacity }
   })
 
   await exportButton.click()
@@ -536,7 +538,8 @@ test('export as video records the whole flight and offers the file', async ({ pa
       }),
   )
   expect(seconds).toBeGreaterThan(5)
-  expect(await recordedLabels.evaluate(labels => [...labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
+  expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
+  expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
 
   const download = page.waitForEvent('download')
   await done.getByRole('button', { name: /^下載/ }).last().click()

@@ -78,7 +78,7 @@ export interface Flight {
   setSpeed(speed: Speed): void
   restart(): void
   relayout(): void
-  capture(draw: ((view: CaptureView) => void) | null): void
+  capture(draw: ((view: CaptureView) => boolean) | null): void
   play(): void
   pause(): void
   toggle(): void
@@ -130,7 +130,8 @@ export function startFlight(
   let showSeekTarget = false
   let last = 0
   let speed: Speed = 1
-  let draw: ((view: CaptureView) => void) | null = null
+  let draw: ((view: CaptureView) => boolean) | null = null
+  let capturedStop = -1
   let playing = false
   let ended = false
   let mode: 'overview' | 'chase' = 'overview'
@@ -330,7 +331,12 @@ export function startFlight(
 
     const dt = Math.min(Math.max(0, now - last), 100) / 1000
     readPlaybackClock(now)
-    if (!showSeekTarget && elapsedAtSpeed > 0) t = advancePlayback(timeline, t, elapsedAtSpeed)
+    if (!showSeekTarget && elapsedAtSpeed > 0) {
+      const next = advancePlayback(timeline, t, elapsedAtSpeed)
+      const pending = draw && sample.stop >= 0 && sample.stop !== capturedStop
+      // Keep rendering the current stop until the recorder has painted its photo.
+      if (!pending || next < timeline.stopTimes[sample.stop]! + timeline.holdS) t = next
+    }
     elapsedAtSpeed = 0
     showSeekTarget = false
 
@@ -449,7 +455,7 @@ export function startFlight(
     view.shown = sample.stop
     view.ended = ended
     view.settled = ended && transition === null
-    draw(view)
+    if (draw(view)) capturedStop = view.shown
   }
 
   const flight: Flight = {
@@ -481,6 +487,7 @@ export function startFlight(
     },
 
     capture(next) {
+      capturedStop = -1
       draw = next
       if (next) map?.triggerRepaint()
     },
