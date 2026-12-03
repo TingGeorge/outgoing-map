@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest'
+import { buildRoute } from '../../core'
+import type { Photo } from '../../types'
+import { flightStops } from './stops'
+
+const point = (lon: number, time: number | null, segment = 0) => ({ lat: 24, lon, time, ele: null, segment })
+const day = Date.UTC(2026, 9, 31)
+const hour = 3_600_000
+function photo(takenAt: number | null, lon?: number): Photo {
+  return { id: String(takenAt), tripId: 'trip', caption: '', fileName: '', width: 1, height: 1, takenAt,
+    gps: lon === undefined ? null : { lat: 24, lon, ele: null, heading: null }, placement: { source: 'none' } }
+}
+
+it('uses the route clock for cards and only measured GPS near recorded sections for pins', () => {
+  const route = buildRoute([point(121, day), point(121.01, day + hour), point(121.05, day + 2 * hour, 1), point(121.06, day + 3 * hour, 1)], [])
+  const missing = photo(day + hour / 2)
+  missing.placement = { source: 'track', lat: 24, lon: 121.005, ele: 50, routeDistanceM: 500 }
+  const gap = photo(day + 1.5 * hour, 121.03)
+  const on = photo(day + 2.5 * hour, 121.0551)
+  const stops = flightStops(route, [on, photo(null, 121), gap, missing])
+  expect(stops.map(s => s.id)).toEqual([missing.id, gap.id, on.id])
+  expect(stops.map(s => s.pin)).toEqual([null, null, on.gps])
+  expect(stops.map(s => s.routeDistanceM / route.totalDistanceM)).toEqual([expect.closeTo(0.25), expect.closeTo(0.5), expect.closeTo(0.75)])
+})
+
+it('schedules unlocated photos around known stops even without a GPX clock', () => {
+  const route = buildRoute([point(121, null), point(121.01, null)], [])
+  const stops = flightStops(route, [photo(day), photo(day + hour), photo(day + 2 * hour, 121.008), photo(day + 3 * hour)])
+  expect(stops.map(s => s.routeDistanceM / route.totalDistanceM)).toEqual([0, expect.closeTo(0.4), expect.closeTo(0.8), 1])
+  expect(stops.filter(s => s.pin)).toHaveLength(1)
+  const unlocated = flightStops(route, [photo(day), photo(day + hour)])
+  expect(unlocated.map(s => s.routeDistanceM)).toEqual([0, route.totalDistanceM])
+  expect(unlocated.every(s => s.pin === null)).toBe(true)
+})

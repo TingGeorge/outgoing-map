@@ -123,10 +123,11 @@ function Body({ item, loop, tilt, onOpen }: { item: TimelineItem; loop: boolean;
 
 function PhotoCard({ photo, tilt, onOpen }: { photo: Photo; tilt: number; onOpen: (id: string) => void }) {
   const alt = photoAlt(photo)
+  const missing = [photo.takenAt === null && '拍攝時間不詳', !photo.gps && '缺少地點資訊'].filter(Boolean).join('・')
 
   return (
     <div className={s.photoCard}>
-      <Polaroid alt={alt} tilt={tilt} caption={photo.caption.trim() || undefined}>
+      <Polaroid alt={alt} tilt={tilt} caption={photo.caption.trim() || undefined} meta={missing || undefined}>
         <LazyThumb photo={photo} alt={alt} />
       </Polaroid>
       <button type="button" className={s.photoHit} aria-label={`打開照片：${alt}`} onClick={() => onOpen(photo.id)} />

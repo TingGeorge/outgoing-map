@@ -62,6 +62,7 @@ export function videoSeconds(flightSeconds: number, speed: number): number {
 export interface VideoStop {
   caption: string
   meta?: string
+  unmappedReason?: string
   url: () => Promise<string | undefined>
 }
 
@@ -234,8 +235,9 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     ctx.fillRect(0, 0, W, H)
     ctx.drawImage(view.canvas, ox, oy, vw * m, vh * m)
 
-    for (const [lon, lat] of view.stops) {
-      const p = view.project(lon, lat)
+    for (const pin of view.stops) {
+      if (!pin) continue
+      const p = view.project(...pin)
       if (p.x < -20 || p.y < -20 || p.x > vw + 20 || p.y > vh + 20) continue
       dot(ctx, ox + p.x * m, oy + p.y * m, 5.5 * k, COLOR.white, COLOR.accent, 3 * k, 4 * k)
     }
@@ -264,9 +266,9 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       const appear = current >= 0 ? easeOut(Math.min(age / POP_IN_MS, 1)) : 1 - Math.min(age / POP_OUT_MS, 1)
       if (current < 0 && age >= POP_OUT_MS) leaving = -1
       else {
-        const [lon, lat] = view.stops[showing]!
-        const pin = view.project(lon, lat)
-        polaroid(ctx, k, showing, appear, { x: ox + pin.x * m, y: oy + pin.y * m })
+        const at = view.stops[showing]
+        const pin = at && view.project(...at)
+        polaroid(ctx, k, showing, appear, pin ? { x: ox + pin.x * m, y: oy + pin.y * m } : null)
       }
     }
 
@@ -287,19 +289,19 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     }
   }
 
-  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number }) {
+  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number } | null) {
     const stop = overlay.stops[i]!
     const img = pics.get(i)?.img ?? null
     const fw = c.canvas.width / k
     const wide = fw >= 720
-    const pw = (wide ? 260 : Math.min(210, fw * 0.56)) * k
-    const px = (wide ? Math.max(36, fw / 2 - 380) : 36) * k
+    const pw = (wide ? 260 : Math.min(210, fw / 2 - 32)) * k
+    const px = (wide ? Math.max(36, fw / 2 - 380) : 12) * k
     const py = 108 * k
     const pad = 8 * k
     const iw = pw - pad * 2
     const ratio = img ? img.naturalHeight / Math.max(img.naturalWidth, 1) : 0.75
     const ih = Math.min(iw * ratio, c.canvas.height * 0.34)
-    const foot = (stop.meta ? 46 : 34) * k
+    const foot = ((stop.meta ? 46 : 34) + (stop.unmappedReason ? 32 : 0)) * k
     const ph = pad + ih + foot
     const tilt = ((i % 2 ? 3 : -3) * Math.PI) / 180
     const scale = 0.86 + 0.14 * appear
@@ -341,10 +343,14 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       c.fillStyle = COLOR.muted
       c.font = `500 ${12 * k}px ${body}`
       c.fillText(stop.meta, pad, caption ? y : y - 2 * k)
+      if (stop.unmappedReason) {
+        c.fillText('未標在地圖上', pad, y + 15 * k, iw)
+        c.fillText(`（${stop.unmappedReason}）`, pad, y + 30 * k, iw)
+      }
     }
     c.restore()
 
-    if (current !== i) return
+    if (current !== i || !pin) return
 
     const ax = px + pw * 0.55
     const ay = py + ph - 6 * k
