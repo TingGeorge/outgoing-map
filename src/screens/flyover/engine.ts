@@ -275,7 +275,8 @@ export function startFlight(
     const lat = photo?.lat ?? routeLat
     const ele = photo ? (photo.ele ?? NaN) : routeEle
     const fallback = Number.isNaN(ele) ? 0 : ele * TERRAIN_EXAGGERATION
-    const targetAlt = terrainAt(lon, lat) ?? fallback
+    const terrain = terrainAt(lon, lat)
+    const targetAlt = terrain ?? fallback
 
     const b = bearing * RAD
     const camLat = lat - ((CHASE.backM * Math.cos(b)) / EARTH_RADIUS_M) / RAD
@@ -308,7 +309,7 @@ export function startFlight(
     chase.pitch = o.pitch!
     chase.bearing = o.bearing!
 
-    info.eleM = ele
+    info.eleM = !photo && Number.isNaN(ele) && terrain !== null ? terrain / TERRAIN_EXAGGERATION : ele
     info.time = time
     point[0] = routeLon
     point[1] = routeLat

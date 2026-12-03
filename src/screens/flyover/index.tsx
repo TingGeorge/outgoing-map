@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { buildRoute, elevationProfile, photoPosition } from '../../core'
+import { buildRoute, buildTimeline as journalTimeline, elevationProfile, photoPosition } from '../../core'
 import { href } from '../../router'
 import { getTrack, getTrip, listPhotos } from '../../storage'
 import type { ElevationProfile, Photo, Trip } from '../../types'
@@ -30,13 +30,11 @@ async function load(tripId: string): Promise<Load> {
   const route = buildRoute(track, photos)
   if (route.points.length < 2 || route.totalDistanceM < 1) return { kind: 'short', trip }
 
-  const stops = photos
-    .flatMap((photo) => {
-      const position = photoPosition(photo)
-      if (!position || photo.placement.source === 'none') return []
-      return [{ ...photo, position, routeDistanceM: photo.placement.routeDistanceM }]
-    })
-    .sort((a, b) => a.routeDistanceM - b.routeDistanceM)
+  const stops = journalTimeline(route, photos, []).flatMap((item) => {
+    if (item.kind !== 'photo' || item.routeDistanceM === null) return []
+    const position = photoPosition(item.photo)
+    return position ? [{ ...item.photo, position, routeDistanceM: item.routeDistanceM }] : []
+  })
 
   return {
     kind: 'ready',

@@ -171,18 +171,24 @@ for (const scenario of [
       { lat: 24, lon: 121, ele: 100, time: start },
       { lat: 24, lon: 121.01, ele: 150, time: start + 3_600_000 },
     ]
-    const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos: [photo] }
-    const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), [file]: readFileSync('tests/fixtures/hehuan-0720-gps.jpg') })
+    const dated = { ...photo, id: 'dated', file: 'photos/dated.jpg', takenAt: start + 1_800_000, gps: null }
+    const photos = scenario.time === null ? [dated, { ...photo, gps: { ...photo.gps, lon: 120.98 } }] : [photo]
+    const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos }
+    const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), [file]: readFileSync('tests/fixtures/hehuan-0720-gps.jpg'), [dated.file]: readFileSync('tests/fixtures/hehuan-0850-gps.jpg') })
     await page.locator('input[type=file]').setInputFiles({ name: 'trip.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
     await page.waitForURL('**/#/trip/*')
     await open(page, page.url().split('/').at(-1)!)
     await page.getByRole('button', { name: '下一張照片' }).click()
 
+    if (scenario.time === null) {
+      await expect(popup(page)).toContainText('12:30')
+      await page.getByRole('button', { name: '下一張照片' }).click()
+    }
     await expect(popup(page)).toContainText(scenario.clock)
     const hud = page.locator('[class*="_pill_"]')
     await expect(hud).toHaveText(scenario.hud)
 
-    const pin = page.locator('.maplibregl-marker[class*="_stop_"]')
+    const pin = page.locator('.maplibregl-marker[class*="_stop_"]').last()
     const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
     await expect(pin).toBeInViewport()
     const center = async (marker: typeof pin) => {
