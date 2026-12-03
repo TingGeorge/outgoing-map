@@ -54,6 +54,7 @@ describe('parseGpx', () => {
     )
 
     expect(parsed.points.map((p) => p.lon)).toEqual([1, 2, 3, 4])
+    expect(parsed.points.map((p) => p.segment ?? 0)).toEqual([0, 0, 1, 2])
   })
 
   test('uses rte points only when there is no track', () => {

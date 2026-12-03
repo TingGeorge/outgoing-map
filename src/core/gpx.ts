@@ -29,7 +29,17 @@ export function parseGpx(xml: string): ParsedGpx {
     else if (el.localName === 'rtept') route.push(el)
   }
 
-  const points = (track.length > 0 ? track : route).map(toPoint).filter((p) => p !== null)
+  const points: TrackPoint[] = []
+  let segment = 0
+  let parent: Element | null = null
+  for (const el of track.length > 0 ? track : route) {
+    const point = toPoint(el)
+    if (!point) continue
+    if (parent && el.parentElement !== parent) segment++
+    parent = el.parentElement
+    if (segment > 0) point.segment = segment
+    points.push(point)
+  }
   if (points.length === 0) throw new Error(NO_POINTS)
 
   const name = [root, child(root, 'metadata'), first(root, 'trk'), first(root, 'rte')]

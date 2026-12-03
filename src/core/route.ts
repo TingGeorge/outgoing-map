@@ -34,6 +34,7 @@ export function distanceM(a: LatLon, b: LatLon): number {
 }
 
 export function isRouteGap(a: TrackPoint, b: TrackPoint, meters = distanceM(a, b)): boolean {
+  if ((a.segment ?? 0) !== (b.segment ?? 0)) return true
   if ('distanceM' in a && 'distanceM' in b) return meters > 0 && a.distanceM === b.distanceM
 
   return meters >= GAP_MIN_M && isFast(a, b, meters)
@@ -47,8 +48,9 @@ function isFast(a: TrackPoint, b: TrackPoint, meters: number, kmh = GAP_MIN_SPEE
 }
 
 function fastRuns(track: TrackPoint[]): [number, number][] {
-  const meters = track.map((p, i) => (i > 0 ? distanceM(track[i - 1]!, p) : 0))
-  const ms = track.map((p, i) => (i > 0 && p.time !== null && track[i - 1]!.time !== null ? Math.max(0, p.time - track[i - 1]!.time!) : 0))
+  const continuous = (i: number) => i > 0 && (track[i - 1]!.segment ?? 0) === (track[i]!.segment ?? 0)
+  const meters = track.map((p, i) => (continuous(i) ? distanceM(track[i - 1]!, p) : 0))
+  const ms = track.map((p, i) => (continuous(i) && p.time !== null && track[i - 1]!.time !== null ? Math.max(0, p.time - track[i - 1]!.time!) : 0))
 
   const jump = meters.map((m, i) => i > 0 && m >= GAP_MIN_M && isFast(track[i - 1]!, track[i]!, m))
   const sustained = spans(meters.map((m, i) => i > 0 && isFast(track[i - 1]!, track[i]!, m, GAP_RUN_SPEED_KMH)))
@@ -123,8 +125,8 @@ function toRoute(source: RouteSource, track: TrackPoint[]): Route {
   let total = 0
 
   const points: RoutePoint[] = kept.map((p, i) => {
-    if (i > 0 && !gapAt.has(i)) total += distanceM(kept[i - 1]!, p)
-    return { lat: p.lat, lon: p.lon, ele: p.ele, time: p.time, distanceM: total }
+    if (i > 0 && !gapAt.has(i) && (kept[i - 1]!.segment ?? 0) === (p.segment ?? 0)) total += distanceM(kept[i - 1]!, p)
+    return { ...p, distanceM: total }
   })
 
   const times = points.filter((p) => p.time !== null)

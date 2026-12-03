@@ -39,6 +39,13 @@ const photo =(over: Partial<Photo>): Photo => ({
   ...over,
 })
 
+test('GPX segments keep independent distance and ascent even without timestamps', () => {
+  const route = buildRoute([tp(121, 100), tp(121.001, 110), { ...tp(121.045, 300), segment: 1 }, { ...tp(121.046, 310), segment: 1 }], [])
+  expect(route.totalDistanceM).toBeCloseTo(2 * distanceM(tp(121), tp(121.001)), 4)
+  expect(routeStats(route).ascentM).toBe(20)
+  expect(isRouteGap(route.points[1]!, route.points[2]!)).toBe(true)
+})
+
 describe('distanceM', () => {
   test('known distances', () => {
     expect(distanceM({ lat: 24, lon: 121 }, { lat: 24, lon: 121 })).toBe(0)

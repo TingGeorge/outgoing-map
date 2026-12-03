@@ -12,6 +12,7 @@ export interface LatLon {
 }
 
 export interface TrackPoint extends LatLon {
+  segment?: number
   time: EpochMs | null
   ele: number | null
 }
