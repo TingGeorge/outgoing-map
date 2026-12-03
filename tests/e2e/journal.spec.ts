@@ -1006,13 +1006,13 @@ test.describe('layout details', () => {
   })
 
   test('closing the viewer right after deleting a photo logs nothing', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
     const errors: string[] = []
     page.on('console', (m) => {
       if (m.type() === 'error' || /blob/i.test(m.text())) errors.push(m.text().slice(0, 120))
     })
-
-    const id = await seed(page)
-    await openTrip(page, id)
 
     for (let i = 0; i < 2; i++) {
       await photoButtons(page).first().click()

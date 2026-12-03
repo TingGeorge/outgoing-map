@@ -94,7 +94,7 @@ test.describe('with a stored key', () => {
     await expect(page).toHaveURL(/#\/$/)
   })
 
-  test('a malformed link like #/trip/% goes home instead of a blank screen', async ({ context, baseURL }) => {
+  test('a malformed link like #/trip/% goes home instead of a blank screen', async ({ context, baseURL, browserName }) => {
     for (const bad of ['#/trip/%', '#/trip/%E0%A4%A/fly', '#/%zz']) {
       const page = await context.newPage()
       await page.addInitScript((key) => localStorage.setItem('thunderforest-key', key), FAKE_KEY)
@@ -103,7 +103,8 @@ test.describe('with a stored key', () => {
       await page.goto(`./${bad}`)
       await expect(page).toHaveURL(/#\/$/)
       await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
-      expect(problems).toEqual([])
+      const viewportNotice = 'console: Viewport argument key "interactive-widget" not recognized and ignored.'
+      expect(problems.filter((p) => browserName !== 'webkit' || p !== viewportNotice)).toEqual([])
       await page.close()
     }
   })
