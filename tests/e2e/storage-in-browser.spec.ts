@@ -232,40 +232,20 @@ test('a real video, even renamed .jpg, is refused as not a photo before decoding
   await open(page)
 
   const r = await page.evaluate(async (STORAGE) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 64
-    canvas.height = 48
-    const ctx = canvas.getContext('2d')!
-    const type = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm'
-    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type })
-    const parts: Blob[] = []
-    recorder.ondataavailable = (e) => parts.push(e.data)
-
-    recorder.start()
-    for (let i = 0; i < 20; i++) {
-      ctx.fillStyle = `hsl(${i * 18}, 60%, 50%)`
-      ctx.fillRect(0, 0, 64, 48)
-      await new Promise((r) => setTimeout(r, 30))
-    }
-    await new Promise((r) => {
-      recorder.onstop = r
-      recorder.stop()
-    })
-
-    const video = new Blob(parts, { type })
-    const head = Array.from(new Uint8Array(await video.slice(0, 12).arrayBuffer()))
+    const video = await (await fetch('/tests/fixtures/short-video.mp4')).blob()
+    const brandMarker = await video.slice(4, 8).text()
 
     const storage = await import(STORAGE)
     const trip = await storage.createTrip({ title: 'v' })
     const result = await storage.addPhotos(trip.id, [
-      new File([video], 'clip.mp4', { type }),
+      new File([video], 'clip.mp4', { type: 'video/mp4' }),
       new File([video], 'clip.jpg', { type: 'image/jpeg' }),
     ])
 
-    return { type, head, failed: result.failed, added: result.added.length }
+    return { brandMarker, failed: result.failed, added: result.added.length }
   }, STORAGE)
 
-  expect(r.head.length).toBe(12)
+  expect(r.brandMarker).toBe('ftyp')
   expect(r.added).toBe(0)
   expect(r.failed).toEqual([
     { fileName: 'clip.mp4', reason: '這不是照片檔' },
