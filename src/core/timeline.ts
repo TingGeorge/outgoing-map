@@ -26,7 +26,7 @@ export function placePhotos(photos: Photo[], route: Route): Placement[] {
 
     const hit = near.get(photo)
     const own = hit && hit.offsetM > SNAP_TO_ROUTE_M ? nearestOnRoute(route, gps) : hit
-    const on = own && own.offsetM <= SNAP_TO_ROUTE_M ? sampleAtDistance(route, own.routeDistanceM) : null
+    const on = own && own.offsetM <= SNAP_TO_ROUTE_M ? own.point : null
     const routeDistanceM = hit?.routeDistanceM ?? 0
 
     if (on) return { source: 'exif', lat: on.lat, lon: on.lon, ele: on.ele ?? gps.ele, routeDistanceM, onRoute: true }
@@ -107,7 +107,11 @@ function alongRoute(route: Route, photos: Photo[], anchors: { time: number; d: n
     const hi = Math.min(chosen[i + 1] ?? Infinity, highs[i]!)
     const d = own.routeDistanceM >= Math.max(lo, lows[i]!) && own.routeDistanceM <= hi ? own.routeDistanceM : chosen[i]!
 
-    out.set(p, d === own.routeDistanceM ? own : { routeDistanceM: d, offsetM: distanceM(p.gps!, sampleAtDistance(route, d)!) })
+    if (d === own.routeDistanceM) out.set(p, own)
+    else {
+      const point = sampleAtDistance(route, d)!
+      out.set(p, { routeDistanceM: d, offsetM: distanceM(p.gps!, point), point })
+    }
     lo = d
   }
 

@@ -25,11 +25,8 @@ export function Profile({ profile, scrub, gaps }: Props) {
   const { line, area } = useMemo(() => {
     const parts: { d: number; ele: number }[][] = [[]]
 
-    samples.forEach((p, i) => {
-      const prev = samples[i - 1]
-      const cut = prev && gaps.some((g) => (prev.distanceM < g && g < p.distanceM) || (prev.distanceM === g && p.distanceM === g))
-
-      if (cut) parts.push([])
+    samples.forEach((p) => {
+      if (p.breakBefore) parts.push([])
       parts.at(-1)!.push({ d: p.distanceM, ele: p.ele })
     })
 
@@ -39,7 +36,7 @@ export function Profile({ profile, scrub, gaps }: Props) {
       line: parts.map(path).join(' '),
       area: parts.map((part) => `${path(part)} L${x(part.at(-1)!.d).toFixed(1)} ${H} L${x(part[0]!.d).toFixed(1)} ${H} Z`).join(' '),
     }
-  }, [profile, gaps])
+  }, [profile])
 
   const top = samples.reduce((a, b) => (b.ele > a.ele ? b : a))
   const point = at === null ? null : nearest(samples, at)

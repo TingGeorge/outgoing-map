@@ -1,6 +1,7 @@
 import { PHOTO_TIME_TOLERANCE_MS } from '../types'
 import type {
   ElevationProfile,
+  ElevationSample,
   EpochMs,
   LatLon,
   NearestOnRoute,
@@ -33,10 +34,11 @@ export function distanceM(a: LatLon, b: LatLon): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-export function isRouteGap(a: TrackPoint, b: TrackPoint, meters = distanceM(a, b)): boolean {
+export function isRouteGap(a: TrackPoint, b: TrackPoint, meters?: number): boolean {
   if ((a.segment ?? 0) !== (b.segment ?? 0)) return true
-  if ('distanceM' in a && 'distanceM' in b) return meters > 0 && a.distanceM === b.distanceM
+  if ('distanceM' in a && 'distanceM' in b) return a.distanceM === b.distanceM && (a.lat !== b.lat || a.lon !== b.lon)
 
+  meters ??= distanceM(a, b)
   return meters >= GAP_MIN_M && isFast(a, b, meters)
 }
 
@@ -101,7 +103,10 @@ export function buildRoute(track: TrackPoint[] | null, photos: Photo[]): Route {
 }
 
 export function trackTimeTrusted(route: Route, photoTimes: EpochMs[]): boolean {
-  return route.startAt === null || photoTimes.length === 0 || photoTimes.some((t) => sampleAtTime(route, t) !== null)
+  if (route.startAt === null || route.endAt === null || photoTimes.length === 0) return true
+  const from = route.startAt - PHOTO_TIME_TOLERANCE_MS
+  const until = route.endAt + PHOTO_TIME_TOLERANCE_MS
+  return photoTimes.some((t) => t >= from && t <= until)
 }
 
 function toRoute(source: RouteSource, track: TrackPoint[]): Route {
@@ -141,7 +146,18 @@ function toRoute(source: RouteSource, track: TrackPoint[]): Route {
 }
 
 function inTimeOrder(track: TrackPoint[]): TrackPoint[] {
-  if (track.every((p) => p.time !== null)) return [...track].sort((a, b) => a.time! - b.time!)
+  if (track.every((p) => p.time !== null)) {
+    const groups = new Map<number, TrackPoint[]>()
+    for (const p of track) {
+      const id = p.segment ?? 0
+      if (!groups.has(id)) groups.set(id, [])
+      groups.get(id)!.push(p)
+    }
+    const segments = Array.from(groups.values(), (points) => points.sort((a, b) => a.time! - b.time!))
+    if (segments.length === 1) return segments[0]!
+    segments.sort((a, b) => a[0]!.time! - b[0]!.time!)
+    return monotonicTimes(segments.flat())
+  }
   return monotonicTimes(track)
 }
 
@@ -264,7 +280,10 @@ export function sampleAtTime(route: Route, time: EpochMs): RouteSample | null {
   const j = lowerBound(timed.length, (k) => at(k).time! >= t)
   const b = at(j)
 
-  if (j === 0) return { ...between(b, b, 0), time: t, distanceM: b.distanceM }
+  if (j === 0 || t === b.time) return { ...between(b, b, 0), time: t, distanceM: b.distanceM }
+  for (let i = timed[j - 1]! + 1; i <= timed[j]!; i++) {
+    if (isRouteGap(route.points[i - 1]!, route.points[i]!)) return null
+  }
 
   const a = at(j - 1)
   const span = b.time! - a.time!
@@ -279,7 +298,7 @@ export function sampleAtTime(route: Route, time: EpochMs): RouteSample | null {
 export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | null {
   const points = route.points
   if (points.length === 0) return null
-  if (points.length === 1) return { routeDistanceM: 0, offsetM: distanceM(point, points[0]!) }
+  if (points.length === 1) return { routeDistanceM: points[0]!.distanceM, offsetM: distanceM(point, points[0]!), point: points[0]! }
 
   const kx = Math.cos(point.lat * RAD)
   const x = (p: LatLon) => (p.lon - point.lon) * kx
@@ -294,7 +313,8 @@ export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | nu
     const dx = x(points[i]!) - ax
     const dy = y(points[i]!) - ay
     const len2 = dx * dx + dy * dy
-    const t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+    let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+    if (points[i - 1]!.distanceM === points[i]!.distanceM) t = t < 0.5 ? 0 : 1
     const d2 = (ax + t * dx) ** 2 + (ay + t * dy) ** 2
 
     if (d2 < best.d2) best = { d2, i, t }
@@ -302,48 +322,54 @@ export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | nu
 
   const a = points[best.i - 1]!
   const b = points[best.i]!
-  const nearest = { lat: lerp(a.lat, b.lat, best.t), lon: lerp(a.lon, b.lon, best.t) }
+  const nearest = best.t === 0 ? a : best.t === 1 ? b : {
+    ...between(a, b, best.t),
+    time: a.time !== null && b.time !== null ? Math.round(lerp(a.time, b.time, best.t)) : null,
+  }
 
   return {
     routeDistanceM: lerp(a.distanceM, b.distanceM, best.t),
     offsetM: distanceM(point, nearest),
+    point: nearest,
   }
 }
 
 export function elevationProfile(route: Route, samples = 200): ElevationProfile | null {
-  const withEle = route.points.filter((p) => p.ele !== null)
-  if (withEle.length === 0) return null
+  const sections: { distanceM: number; ele: number }[][] = [[]]
+  for (const [i, p] of route.points.entries()) {
+    if (i && isRouteGap(route.points[i - 1]!, p)) sections.push([])
+    if (p.ele !== null) sections.at(-1)!.push({ distanceM: p.distanceM, ele: p.ele })
+  }
 
-  const eles = withEle.map((p) => p.ele!)
-  const minEleM = eles.reduce((a, b) => Math.min(a, b))
-  const maxEleM = eles.reduce((a, b) => Math.max(a, b))
-  const count = Math.max(2, Math.floor(samples))
-
-  if (withEle.length <= count) {
-    return {
-      samples: withEle.map((p) => ({ distanceM: p.distanceM, ele: p.ele! })),
-      totalDistanceM: route.totalDistanceM,
-      minEleM,
-      maxEleM,
+  const out: ElevationSample[] = []
+  let minEleM = Infinity
+  let maxEleM = -Infinity
+  for (const section of sections) {
+    if (!section.length) continue
+    for (const p of section) {
+      minEleM = Math.min(minEleM, p.ele)
+      maxEleM = Math.max(maxEleM, p.ele)
     }
+    const start = section[0]!.distanceM
+    const length = section.at(-1)!.distanceM - start
+    const count = Math.max(2, Math.floor(samples * (route.totalDistanceM ? length / route.totalDistanceM : 1)))
+    const from = out.length
+    if (section.length <= count) {
+      for (const p of section) out.push(p)
+    } else {
+      let j = 0
+      for (let i = 0; i < count; i++) {
+        const d = start + length * i / (count - 1)
+        while (j < section.length - 2 && section[j + 1]!.distanceM < d) j++
+        const a = section[j]!
+        const b = section[j + 1]!
+        const k = b.distanceM > a.distanceM ? (d - a.distanceM) / (b.distanceM - a.distanceM) : 0
+        out.push({ distanceM: d, ele: lerp(a.ele, b.ele, k) })
+      }
+    }
+    if (from > 0) out[from]!.breakBefore = true
   }
-
-  const out = []
-  let j = 0
-
-  for (let i = 0; i < count; i++) {
-    const d = (route.totalDistanceM * i) / (count - 1)
-    while (j < withEle.length - 2 && withEle[j + 1]!.distanceM < d) j++
-
-    const a = withEle[j]!
-    const b = withEle[j + 1]!
-    const segment = b.distanceM - a.distanceM
-    const k = segment > 0 ? Math.min(Math.max((d - a.distanceM) / segment, 0), 1) : 0
-
-    out.push({ distanceM: d, ele: lerp(a.ele!, b.ele!, k) })
-  }
-
-  return { samples: out, totalDistanceM: route.totalDistanceM, minEleM, maxEleM }
+  return out.length ? { samples: out, totalDistanceM: route.totalDistanceM, minEleM, maxEleM } : null
 }
 
 const timedCache = new WeakMap<Route, number[]>()

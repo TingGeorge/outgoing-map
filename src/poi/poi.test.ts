@@ -90,7 +90,7 @@ describe('poisAlongRoute', () => {
   })
 
   test('radius boundary', async () => {
-    const r = route([121, 121.02])
+    const r = route([121, 121.02], false)
     const rows: Parameters<typeof file>[0] = [
       [1, '內', 0, 24 + 99 * M_LAT, 121.01, null],
       [2, '外', 0, 24 + 101 * M_LAT, 121.01, null],
@@ -126,7 +126,7 @@ describe('poisAlongRoute', () => {
   })
 
   test('same name within 50 m is one POI, the closer one; farther apart stays two', async () => {
-    const r = route([121, 121.02])
+    const r = route([121, 121.02], false)
     const near = await along(r, [
       [1, '山', 0, 24 + 40 * M_LAT, 121.01, null],
       [2, '山', 0, 24 + 10 * M_LAT, metres(1000) + 20 * M_LON, null],
@@ -150,8 +150,13 @@ describe('poisAlongRoute', () => {
     expect(await along(route([121]), [[1, '甲', 0, 24, 121, null]])).toEqual([])
   })
 
+  test('a POI between paused and resumed recording is not visited', async () => {
+    const hits = await along(route([121, 121.1]), [[1, '甲', 0, 24, 121.05, null]])
+    expect(hits).toEqual([])
+  })
+
   test('a sparse segment passing a POI with no vertex nearby still matches', async () => {
-    const hits = await along(route([121, 121.1]), [[1, '甲', 0, 24 + 20 * M_LAT, 121.05, null]])
+    const hits = await along(route([121, 121.1], false), [[1, '甲', 0, 24 + 20 * M_LAT, 121.05, null]])
 
     expect(hits).toHaveLength(1)
   })

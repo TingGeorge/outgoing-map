@@ -17,7 +17,7 @@ import type {
 import { renderImage } from './image'
 
 const DB_NAME = 'hiking-memories'
-const DB_VERSION = 4
+const DB_VERSION = 5
 
 const EXPORT_FORMAT = 'hiking-memories-trip'
 const EXPORT_VERSION = 1

@@ -79,9 +79,22 @@ function profileShape(data: FlightData) {
 
       const a = pts[j]!
       const b = pts[Math.min(j + 1, pts.length - 1)]!
-      const k = b.distanceM > a.distanceM ? Math.min(Math.max((d - a.distanceM) / (b.distanceM - a.distanceM), 0), 1) : 0
+      const k = b.breakBefore ? Number(d >= b.distanceM) : b.distanceM > a.distanceM ? Math.min(Math.max((d - a.distanceM) / (b.distanceM - a.distanceM), 0), 1) : 0
       ys[x] = H - 8 - ((a.ele + (b.ele - a.ele) * k - profile.minEleM) / span) * (H - 16)
     }
+  }
+
+  if (profile?.samples.some((p) => p.breakBefore)) {
+    const parts: { x: number; y: number }[][] = [[]]
+    for (const p of profile.samples) {
+      if (p.breakBefore) parts.push([])
+      const x = (p.distanceM / path.totalM) * W
+      const y = H - 8 - ((p.ele - profile.minEleM) / (profile.maxEleM - profile.minEleM || 1)) * (H - 16)
+      parts.at(-1)!.push({ x, y })
+    }
+    const paths = parts.map((part) => part.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' '))
+    const area = parts.map((part, i) => `${paths[i]} L${part.at(-1)!.x} ${H} L${part[0]!.x} ${H} Z`).join(' ')
+    return { ys, line: paths.join(' '), area }
   }
 
   let line = `M0 ${ys[0]!.toFixed(1)}`

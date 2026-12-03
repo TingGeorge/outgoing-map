@@ -526,7 +526,7 @@ describe('two tabs', () => {
   test('a newer version in another tab is not blocked, and this tab is told to reload', async () => {
     await storage.listTrips()
 
-    const newer = await openDB('hiking-memories', 5)
+    const newer = await openDB('hiking-memories', 6)
     newer.close()
 
     await expect(storage.listTrips()).rejects.toThrow('請重新整理這個頁面')
