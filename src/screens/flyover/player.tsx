@@ -112,7 +112,7 @@ function PhotoPop({ photo, index, onOpen }: { photo: Photo; index: number; onOpe
         alt={photo.caption || '沿途的照片'}
         src={url}
         caption={photo.caption || undefined}
-        meta={photo.takenAt !== null ? formatTime(photo.takenAt) : '拍攝時間不詳'}
+        meta={<>{formatTime(photo.takenAt)}{photo.unmappedReason && <><br />未標在地圖上<br />（{photo.unmappedReason}）</>}</>}
         tilt={index % 2 ? 3 : -3}
       />
     </button>
@@ -219,7 +219,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
 
     setPhase('loading')
 
-    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops.map((p) => p.position), reduced, {
+    const f = startFlight(mapRef.current, data.path, data.timeline, data.stops, reduced, {
       ready: () => setPhase('ready'),
       fail: (reason) => setPhase(reason),
       tileTrouble: setTrouble,
@@ -346,7 +346,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         subtitle: formatDateRange(data.trip.startAt, data.trip.endAt),
         stops: data.stops.map((p) => ({
           caption: p.caption,
-          meta: p.takenAt !== null ? formatTime(p.takenAt) : '拍攝時間不詳',
+          meta: formatTime(p.takenAt),
+          unmappedReason: p.unmappedReason,
           url: () => getPhotoUrl(p.id, 'thumb'),
         })),
         attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],

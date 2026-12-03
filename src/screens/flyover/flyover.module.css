@@ -428,6 +428,15 @@
   border-radius: 10px;
 }
 
+/* Leave the route marker visible beside the photo on a phone. */
+@media (max-width: 719px) {
+  .popIn,
+  .popOut {
+    left: calc(12px + var(--safe-left));
+    width: min(210px, calc(50% - 32px - var(--safe-left)));
+  }
+}
+
 @media (min-width: 720px) {
   .popIn,
   .popOut {

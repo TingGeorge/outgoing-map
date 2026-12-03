@@ -1,23 +1,22 @@
 import { useEffect, useState } from 'react'
-import { buildRoute, buildTimeline as journalTimeline, elevationProfile, photoPosition } from '../../core'
+import { buildRoute, elevationProfile } from '../../core'
 import { href } from '../../router'
 import { getTrack, getTrip, listPhotos } from '../../storage'
-import type { ElevationProfile, Photo, Trip } from '../../types'
+import type { ElevationProfile, Trip } from '../../types'
 import { BackIcon, Button, EmptyState, Ridge, Screen } from '../../ui'
 import { buildTimeline, resamplePath, type Path, type Timeline } from './flight'
+import { flightStops, type FlightStop } from './stops'
 import { Player } from './player'
 
 export interface FlyoverScreenProps {
   tripId: string
 }
 
-type PlacedPhoto = Photo & { position: NonNullable<ReturnType<typeof photoPosition>>; routeDistanceM: number }
-
 export interface FlightData {
   trip: Trip
   path: Path
   timeline: Timeline
-  stops: PlacedPhoto[]
+  stops: FlightStop[]
   profile: ElevationProfile | null
 }
 
@@ -30,11 +29,7 @@ async function load(tripId: string): Promise<Load> {
   const route = buildRoute(track, photos)
   if (route.points.length < 2 || route.totalDistanceM < 1) return { kind: 'short', trip }
 
-  const stops = journalTimeline(route, photos, []).flatMap((item) => {
-    if (item.kind !== 'photo' || item.routeDistanceM === null) return []
-    const position = photoPosition(item.photo)
-    return position ? [{ ...item.photo, position, routeDistanceM: item.routeDistanceM }] : []
-  })
+  const stops = flightStops(route, photos)
 
   return {
     kind: 'ready',

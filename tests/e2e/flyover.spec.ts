@@ -32,11 +32,11 @@ async function seed(page: Page, { photos = true, points = 'all' as 'all' | 'one'
         await storage.addPhotos(trip.id, files)
       }
 
-      const placed = (await storage.listPhotos(trip.id))
-        .filter((p: { placement: { source: string } }) => p.placement.source !== 'none')
-        .sort((a: { placement: { routeDistanceM: number } }, b: { placement: { routeDistanceM: number } }) => a.placement.routeDistanceM - b.placement.routeDistanceM)
+      const dated = (await storage.listPhotos(trip.id))
+        .filter((p: { takenAt: number | null }) => p.takenAt !== null)
+        .sort((a: { takenAt: number }, b: { takenAt: number }) => a.takenAt - b.takenAt)
 
-      return { id: trip.id as string, stops: placed.map((p: { id: string }) => p.id) }
+      return { id: trip.id as string, stops: dated.map((p: { id: string }) => p.id) }
     },
     { photos, points, otherDay, STORAGE: '/src/storage/index.ts', CORE: '/src/core/index.ts' },
   )
@@ -199,58 +199,53 @@ test('with a GPX whose times are not real, the clock shows only the shown photo\
   await expect(clock).toHaveText('07:20')
 })
 
-for (const scenario of [
-  { title: 'an undated off-track photo does not borrow the track clock or elevation', time: null, ele: null, clock: '拍攝時間不詳', hud: '海拔不詳' },
-  { title: 'a timed off-track photo keeps its own GPS and elevation at a timed stop', time: Date.UTC(2026, 9, 31, 4, 30), ele: 777, clock: '12:30', hud: '12:30海拔 777 公尺' },
-]) {
-  test(scenario.title, async ({ page }) => {
-    await fakeImagery(page)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'f'.repeat(32)))
-    await page.goto('./#/settings')
+test('keeps the hiker on screen while dated photos without a route pin appear in time order', async ({ page }) => {
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'f'.repeat(32)))
+  await page.goto('./#/settings')
 
-    const file = 'photos/offtrack.jpg'
-    const photo = { id: 'offtrack', file, fileName: 'photo.jpg', takenAt: scenario.time, caption: '', gps: { lat: 24, lon: 121.04, ele: scenario.ele, heading: null } }
-    const start = Date.UTC(2026, 9, 31, 4)
-    const track = [
-      { lat: 24, lon: 121, ele: 100, time: start },
-      { lat: 24, lon: 121.01, ele: 150, time: start + 3_600_000 },
-    ]
-    const dated = { ...photo, id: 'dated', file: 'photos/dated.jpg', takenAt: start + 1_800_000, gps: null }
-    const photos = scenario.time === null ? [dated, { ...photo, gps: { ...photo.gps, lon: 120.98 } }] : [photo]
-    const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos }
-    const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), [file]: readFileSync('tests/fixtures/hehuan-0720-gps.jpg'), [dated.file]: readFileSync('tests/fixtures/hehuan-0850-gps.jpg') })
-    await page.locator('input[type=file]').setInputFiles({ name: 'trip.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
-    await page.waitForURL('**/#/trip/*')
-    await open(page, page.url().split('/').at(-1)!)
-    await page.getByRole('button', { name: '下一張照片' }).click()
+  const start = Date.UTC(2026, 9, 31, 4)
+  const track = [
+    { lat: 24, lon: 121, ele: 100, time: start },
+    { lat: 24, lon: 121.01, ele: 150, time: start + 3_600_000 },
+  ]
+  const fix = (lon: number) => ({ lat: 24, lon, ele: 777, heading: null })
+  const photos = [
+    { id: 'undated', takenAt: null, gps: fix(121) },
+    { id: 'offtrack', takenAt: start + 1_800_000, gps: fix(121.04) },
+    { id: 'unknown-location', takenAt: start + 600_000, gps: null },
+    { id: 'ontrack', takenAt: start + 900_000, gps: fix(121.0025) },
+  ].map(p => ({ ...p, file: 'photos/' + p.id + '.jpg', fileName: p.id + '.jpg', caption: p.id }))
+  const manifest = { format: 'hiking-memories-trip', version: 1, trip: { title: '軌跡外的照片', diary: '' }, track, photos }
+  const jpeg = readFileSync('tests/fixtures/hehuan-0720-gps.jpg')
+  const archive = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), ...Object.fromEntries(photos.map(p => [p.file, jpeg])) })
+  await page.locator('input[type=file]').setInputFiles({ name: 'trip.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
+  await page.waitForURL('**/#/trip/*')
+  await expect(page.getByText('拍攝時間不詳', { exact: true })).toBeVisible()
+  await open(page, page.url().split('/').at(-1)!)
 
-    if (scenario.time === null) {
-      await expect(popup(page)).toContainText('12:30')
-      await page.getByRole('button', { name: '下一張照片' }).click()
-    }
-    await expect(popup(page)).toContainText(scenario.clock)
-    const hud = page.locator('[class*="_pill_"]')
-    await expect(hud).toHaveText(scenario.hud)
-
-    const pin = page.locator('.maplibregl-marker[class*="_stop_"]').last()
-    const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
-    await expect(pin).toBeInViewport()
-    const center = async (marker: typeof pin) => {
-      const box = (await marker.boundingBox())!
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    }
-    const at = await center(pin)
-    const routeEnd = await center(hiker)
-    expect(Math.hypot(at.x - routeEnd.x, at.y - routeEnd.y)).toBeGreaterThan(100)
-    const leader = page.locator('svg[class*="leaderLayer"] path')
-    await expect.poll(() => leader.evaluate((el, at) => {
-      const line = el as SVGPathElement
-      const end = line.getPointAtLength(line.getTotalLength())
-      return Math.hypot(end.x - at.x, end.y - at.y)
-    }, at)).toBeCloseTo(14, -1)
-  })
-}
+  const pin = page.locator('.maplibregl-marker[class*="_stop_"]')
+  const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
+  const leader = page.locator('svg[class*="leaderLayer"] path')
+  const next = page.getByRole('button', { name: '下一張照片' })
+  await expect(pin).toHaveCount(1)
+  for (const [i, [time, note]] of [
+    ['12:10', '未標在地圖上（缺少地點資訊）'],
+    ['12:15', 'ontrack'],
+    ['12:30', '未標在地圖上（拍攝地點在路線外）'],
+  ].entries()) {
+    await next.click()
+    await expect(page.getByText(`第 ${i + 1} 張，共 3 張`)).toBeVisible()
+    await expect(popup(page)).toContainText(time!)
+    await expect(popup(page)).toContainText(note!)
+    await expect(hiker).toBeInViewport()
+    if (i === 1) await expect(leader).not.toHaveAttribute('d', '')
+    else await expect(leader).toHaveAttribute('d', '')
+  }
+  await expect(page.locator('[class*="_pill_"]')).toHaveText('12:30海拔 777 公尺')
+  await expect(next).toBeDisabled()
+})
 
 test('close and Escape return to the journal, also when the player was opened from a link', async ({ page }) => {
   const { id } = await seed(page, { photos: false })
@@ -513,6 +508,18 @@ test('export as video records the whole flight and offers the file', async ({ pa
   const exportButton = page.getByRole('button', { name: '匯出影片' })
   test.skip((await exportButton.count()) === 0, 'this browser cannot record a canvas')
 
+  const recording = await page.evaluateHandle(() => {
+    const labels = new Set<string>()
+    const firstOpacity = new Map<string, number>()
+    const fillText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (/^\d\d:\d\d$/.test(args[0]) && !firstOpacity.has(args[0])) firstOpacity.set(args[0], this.globalAlpha)
+      if (this.globalAlpha === 1) labels.add(args[0])
+      return fillText.apply(this, args)
+    }
+    return { labels, firstOpacity }
+  })
+
   await exportButton.click()
   await page.getByText('4×').click()
   await page.getByRole('button', { name: '開始錄影' }).click()
@@ -531,6 +538,8 @@ test('export as video records the whole flight and offers the file', async ({ pa
       }),
   )
   expect(seconds).toBeGreaterThan(5)
+  expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
+  expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
 
   const download = page.waitForEvent('download')
   await done.getByRole('button', { name: /^下載/ }).last().click()

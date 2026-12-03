@@ -1,5 +1,5 @@
 import type { JumpToOptions, LngLat, Map as MapLibreMap, Marker } from 'maplibre-gl'
-import type { TrackPoint } from '../../types'
+import type { FlightStop } from './stops'
 import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
@@ -66,7 +66,7 @@ export interface CaptureView {
   height: number
   project(lon: number, lat: number): { x: number; y: number }
   hiker: [number, number]
-  stops: [number, number][]
+  stops: ([number, number] | null)[]
   shown: number
   ended: boolean
   settled: boolean
@@ -78,7 +78,7 @@ export interface Flight {
   setSpeed(speed: Speed): void
   restart(): void
   relayout(): void
-  capture(draw: ((view: CaptureView) => void) | null): void
+  capture(draw: ((view: CaptureView) => boolean) | null): void
   play(): void
   pause(): void
   toggle(): void
@@ -108,7 +108,7 @@ export function startFlight(
   container: HTMLElement,
   path: Path,
   timeline: Timeline,
-  stops: Pick<TrackPoint, 'lat' | 'lon' | 'ele'>[],
+  stops: FlightStop[],
   reducedMotion: boolean,
   hooks: FlightHooks,
 ): Flight {
@@ -130,7 +130,8 @@ export function startFlight(
   let showSeekTarget = false
   let last = 0
   let speed: Speed = 1
-  let draw: ((view: CaptureView) => void) | null = null
+  let draw: ((view: CaptureView) => boolean) | null = null
+  let capturedStop = -1
   let playing = false
   let ended = false
   let mode: 'overview' | 'chase' = 'overview'
@@ -214,7 +215,7 @@ export function startFlight(
     map!.setPadding({ top: Math.max(0, 2 * y - h), bottom: Math.max(0, h - 2 * y), left: 0, right: 0 })
   }
 
-  const stopPoints: [number, number][] = stops.map(({ lon, lat }) => [lon, lat])
+  const stopPoints: CaptureView['stops'] = stops.map(({ pin }) => pin ? [pin.lon, pin.lat] : null)
 
   const computeOverview = () => {
     const m = map!
@@ -230,7 +231,9 @@ export function startFlight(
       n = Math.max(n, path.lat[i]!)
     }
 
-    for (const [lon, lat] of stopPoints) {
+    for (const pin of stopPoints) {
+      if (!pin) continue
+      const [lon, lat] = pin
       w = Math.min(w, lon)
       e = Math.max(e, lon)
       s = Math.min(s, lat)
@@ -264,20 +267,16 @@ export function startFlight(
     if (sectionNow !== section) snap = true
     section = sectionNow
 
-    const routeLon = path.lon[i]! + (path.lon[i + 1]! - path.lon[i]!) * k
-    const routeLat = path.lat[i]! + (path.lat[i + 1]! - path.lat[i]!) * k
+    const lon = path.lon[i]! + (path.lon[i + 1]! - path.lon[i]!) * k
+    const lat = path.lat[i]! + (path.lat[i + 1]! - path.lat[i]!) * k
     const routeEle = path.ele[i]! + (path.ele[i + 1]! - path.ele[i]!) * k
     const time = path.time[i]! + (path.time[i + 1]! - path.time[i]!) * k
     const heading = path.heading[i]! + angleDelta(path.heading[i]!, path.heading[i + 1]!) * k
 
     bearing = snap ? heading : easeAngle(bearing, heading, dt)
 
-    // The hiker follows the track even when the camera visits a photo outside it.
     const photo = stops[sample.stop]
-    const lon = photo?.lon ?? routeLon
-    const lat = photo?.lat ?? routeLat
-    const ele = photo ? (photo.ele ?? NaN) : routeEle
-    const fallback = Number.isNaN(ele) ? 0 : ele * TERRAIN_EXAGGERATION
+    const fallback = Number.isNaN(routeEle) ? 0 : routeEle * TERRAIN_EXAGGERATION
     const terrain = terrainAt(lon, lat)
     const targetAlt = terrain ?? fallback
 
@@ -312,10 +311,10 @@ export function startFlight(
     chase.pitch = o.pitch!
     chase.bearing = o.bearing!
 
-    info.eleM = !photo && Number.isNaN(ele) && terrain !== null ? terrain / TERRAIN_EXAGGERATION : ele
+    info.eleM = photo ? (photo.gps?.ele ?? NaN) : Number.isNaN(routeEle) && terrain !== null ? terrain / TERRAIN_EXAGGERATION : routeEle
     info.time = time
-    point[0] = routeLon
-    point[1] = routeLat
+    point[0] = lon
+    point[1] = lat
     hiker!.setLngLat(point)
   }
 
@@ -332,7 +331,12 @@ export function startFlight(
 
     const dt = Math.min(Math.max(0, now - last), 100) / 1000
     readPlaybackClock(now)
-    if (!showSeekTarget && elapsedAtSpeed > 0) t = advancePlayback(timeline, t, elapsedAtSpeed)
+    if (!showSeekTarget && elapsedAtSpeed > 0) {
+      const next = advancePlayback(timeline, t, elapsedAtSpeed)
+      const pending = draw && sample.stop >= 0 && sample.stop !== capturedStop
+      // Keep rendering the current stop until the recorder has painted its photo.
+      if (!pending || next < timeline.stopTimes[sample.stop]! + timeline.holdS) t = next
+    }
     elapsedAtSpeed = 0
     showSeekTarget = false
 
@@ -397,8 +401,9 @@ export function startFlight(
     info.stopX = NaN
     info.stopY = NaN
 
-    if (sample.stop >= 0) {
-      const at = m.project(stopPoints[sample.stop]!)
+    const pin = stopPoints[sample.stop]
+    if (pin) {
+      const at = m.project(pin)
       info.stopX = at.x
       info.stopY = at.y
     }
@@ -450,7 +455,7 @@ export function startFlight(
     view.shown = sample.stop
     view.ended = ended
     view.settled = ended && transition === null
-    draw(view)
+    if (draw(view)) capturedStop = view.shown
   }
 
   const flight: Flight = {
@@ -482,6 +487,7 @@ export function startFlight(
     },
 
     capture(next) {
+      capturedStop = -1
       draw = next
       if (next) map?.triggerRepaint()
     },
@@ -660,6 +666,7 @@ export function startFlight(
       }
 
       for (const at of stopPoints) {
+        if (!at) continue
         const el = document.createElement('div')
         el.className = s.stop!
         new mgl.Marker({ element: el, opacityWhenCovered: '0.4' }).setLngLat(at).addTo(m)
