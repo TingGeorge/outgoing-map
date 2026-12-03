@@ -10,6 +10,7 @@ import {
   isRouteGap,
   nearestOnRoute,
   parseGpx,
+  profileElevationAt,
   routeStats,
   sampleAtDistance,
   sampleAtTime,
@@ -407,6 +408,20 @@ describe('elevationProfile', () => {
     expect(profile.samples[0]!.ele).toBe(2995)
     expect(profile.samples.at(-1)!.ele).toBe(2994)
     expect(profile.maxEleM).toBe(3424)
+  })
+
+  test('touch interpolates recorded heights only inside the measured part of each section', () => {
+    const first = [null, 100, null, 300, null].map((h, i) => tp(121 + i * 0.001, h))
+    const second = [null, 700].map((h, i) => ({ ...tp(121.1 + i * 0.001, h), segment: 1 }))
+    const route = buildRoute([...first, ...second], [])
+    const at = (i: number) => route.points[i]!.distanceM
+    expect(profileElevationAt(route, at(0))).toBeNull()
+    expect(profileElevationAt(route, at(1))).toBe(100)
+    expect(profileElevationAt(route, at(2))).toBeCloseTo(200)
+    expect(profileElevationAt(route, at(3))).toBe(300)
+    expect(profileElevationAt(route, at(4))).toBeNull()
+    expect(profileElevationAt(route, (at(5) + at(6)) / 2)).toBeNull()
+    expect(profileElevationAt(route, at(6))).toBe(700)
   })
 
   test('null without elevation, partial elevation is interpolated', () => {

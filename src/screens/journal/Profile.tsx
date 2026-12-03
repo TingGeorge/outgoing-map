@@ -1,5 +1,5 @@
 import { useMemo, useState, type PointerEvent, type RefObject } from 'react'
-import { sampleAtDistance } from '../../core'
+import { profileElevationAt } from '../../core'
 import type { ElevationProfile, Route } from '../../types'
 import { formatKm, formatMetres } from '../../ui'
 import type { Scrub } from './MapHero'
@@ -41,7 +41,7 @@ export function Profile({ route, profile, scrub, gaps }: Props) {
   }, [profile])
 
   const top = samples.reduce((a, b) => (b.ele > a.ele ? b : a))
-  const point = at === null ? null : sampleAtDistance(route, at)
+  const point = at === null ? null : { distanceM: at, ele: profileElevationAt(route, at) }
 
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()

@@ -345,26 +345,60 @@ export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | nu
   }
 }
 
-export function elevationProfile(route: Route, samples = 200): ElevationProfile | null {
-  const sections: ElevationSample[][] = [[]]
-  let summit: ElevationSample | undefined
+interface MeasuredSection {
+  endM: number
+  points: ElevationSample[]
+}
+
+const heightsCache = new WeakMap<Route, MeasuredSection[]>()
+
+function measuredSections(route: Route): MeasuredSection[] {
+  const cached = heightsCache.get(route)
+  if (cached) return cached
+
+  const sections: MeasuredSection[] = []
+  let section: MeasuredSection | undefined
   for (const [i, p] of route.points.entries()) {
-    if (i && isRouteGap(route.points[i - 1]!, p)) sections.push([])
-    if (p.ele === null) continue
-    const point = { distanceM: p.distanceM, ele: p.ele }
-    sections.at(-1)!.push(point)
-    if (!summit || point.ele > summit.ele) summit = point
+    if (!section || isRouteGap(route.points[i - 1]!, p)) {
+      section = { endM: p.distanceM, points: [] }
+      sections.push(section)
+    }
+    section.endM = p.distanceM
+    if (p.ele !== null) section.points.push({ distanceM: p.distanceM, ele: p.ele })
   }
 
-  const out: ElevationSample[] = []
+  heightsCache.set(route, sections)
+  return sections
+}
+
+export function profileElevationAt(route: Route, distanceM: number): number | null {
+  const sections = measuredSections(route)
+  const section = sections[lowerBound(sections.length, i => sections[i]!.endM >= distanceM)]
+  if (!section) return null
+
+  const points = section.points
+  const i = lowerBound(points.length, k => points[k]!.distanceM >= distanceM)
+  const b = points[i]
+  if (b?.distanceM === distanceM) return b.ele
+  const a = points[i - 1]
+  if (!a || !b) return null
+  return lerp(a.ele, b.ele, (distanceM - a.distanceM) / (b.distanceM - a.distanceM))
+}
+
+export function elevationProfile(route: Route, samples = 200): ElevationProfile | null {
+  const sections = measuredSections(route)
+  let summit: ElevationSample | undefined
   let minEleM = Infinity
-  let maxEleM = -Infinity
-  for (const section of sections) {
-    if (!section.length) continue
-    for (const p of section) {
-      minEleM = Math.min(minEleM, p.ele)
-      maxEleM = Math.max(maxEleM, p.ele)
+  for (const { points } of sections) {
+    for (const point of points) {
+      minEleM = Math.min(minEleM, point.ele)
+      if (!summit || point.ele > summit.ele) summit = point
     }
+  }
+  if (!summit) return null
+  const out: ElevationSample[] = []
+  for (const { points: section } of sections) {
+    if (!section.length) continue
     const start = section[0]!.distanceM
     const length = section.at(-1)!.distanceM - start
     const count = Math.max(2, Math.floor(samples * (route.totalDistanceM ? length / route.totalDistanceM : 1)))
@@ -373,7 +407,7 @@ export function elevationProfile(route: Route, samples = 200): ElevationProfile 
       for (const p of section) out.push(p)
     } else {
       // The regular grid can miss a narrow summit and make a different hill look tallest.
-      let peak = summit && section.includes(summit) ? summit : undefined
+      let peak = section.includes(summit) ? summit : undefined
       let j = 0
       for (let i = 0; i < count; i++) {
         const d = i === count - 1 ? section.at(-1)!.distanceM : start + length * i / (count - 1)
@@ -392,7 +426,7 @@ export function elevationProfile(route: Route, samples = 200): ElevationProfile 
     }
     if (from > 0) out[from]!.breakBefore = true
   }
-  return out.length ? { samples: out, totalDistanceM: route.totalDistanceM, minEleM, maxEleM } : null
+  return { samples: out, totalDistanceM: route.totalDistanceM, minEleM, maxEleM: summit.ele }
 }
 
 const timedCache = new WeakMap<Route, number[]>()
