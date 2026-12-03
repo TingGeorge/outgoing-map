@@ -493,3 +493,20 @@ test('export as video records the whole flight and offers the file', async ({ pa
   expect(file.suggestedFilename()).toMatch(/^合歡北峰-2026-11-07-立體播放\.(mp4|webm)$/)
   await expect(done).toHaveCount(0)
 })
+
+test('a frame delay after jumping to a photo at 4× still shows the selected photo', async ({ page }) => {
+  await fakeImagery(page)
+  await page.clock.install()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { id, stops } = await seed(page)
+  await open(page, id)
+
+  await page.getByRole('button', { name: '播放速度 1 倍' }).click()
+  await page.getByRole('button', { name: '播放速度 2 倍' }).click()
+  await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 500)))
+  await page.getByRole('button', { name: '播放', exact: true }).dispatchEvent('click')
+  await page.getByRole('button', { name: '下一張照片' }).dispatchEvent('click')
+  await page.clock.fastForward(1100)
+
+  await expect(popup(page)).toHaveAttribute('data-photo-id', stops[0]!)
+})
