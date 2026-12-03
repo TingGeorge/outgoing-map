@@ -32,3 +32,12 @@ it('schedules unlocated photos around known stops even without a GPX clock', () 
   expect(unlocated.map(s => s.routeDistanceM)).toEqual([0, route.totalDistanceM])
   expect(unlocated.every(s => s.pin === null)).toBe(true)
 })
+
+it('retains separate GPS stops for photos shot in the same second without a GPX clock', () => {
+  const route = buildRoute([point(121, null), point(121.01, null)], [])
+  const early = photo(day, 121.002)
+  const late = photo(day, 121.008)
+  const stops = flightStops(route, [late, early])
+  expect(stops.map(s => s.pin)).toEqual([early.gps, late.gps])
+  expect(stops.map(s => s.routeDistanceM / route.totalDistanceM)).toEqual([expect.closeTo(0.2), expect.closeTo(0.8)])
+})
