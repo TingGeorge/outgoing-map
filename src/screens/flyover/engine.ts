@@ -125,6 +125,8 @@ export function startFlight(
   const loadedTiles = new Set<string>()
 
   let t = 0
+  let elapsedAtSpeed = 0
+  let showSeekTarget = false
   let last = 0
   let speed: Speed = 1
   let draw: ((view: CaptureView) => void) | null = null
@@ -301,17 +303,22 @@ export function startFlight(
     hiker!.setLngLat(point)
   }
 
+  const readPlaybackClock = (now: number) => {
+    const start = transition?.freeze ? Math.max(last, transition.start + transition.ms) : last
+    if (playing) elapsedAtSpeed += Math.max(0, now - start) * speed / 1000
+    last = Math.max(last, now)
+  }
+
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame)
     const m = map
     if (!m || !isReady) return
 
-    const elapsed = Math.max(0, now - last) / 1000
-    const dt = Math.min(elapsed, 0.1)
-    last = now
-
-    const frozen = transition?.freeze === true
-    if (playing && !frozen) t = advancePlayback(timeline, t, elapsed * speed)
+    const dt = Math.min(Math.max(0, now - last), 100) / 1000
+    readPlaybackClock(now)
+    if (!showSeekTarget && elapsedAtSpeed > 0) t = advancePlayback(timeline, t, elapsedAtSpeed)
+    elapsedAtSpeed = 0
+    showSeekTarget = false
 
     if (playing && t >= timeline.duration) {
       t = timeline.duration
@@ -387,6 +394,8 @@ export function startFlight(
 
   const goTo = (time: number, ms: number) => {
     last = performance.now()
+    elapsedAtSpeed = 0
+    showSeekTarget = true
     t = Math.min(Math.max(time, 0), timeline.duration)
     if (ended && t < timeline.duration) ended = false
     mode = 'chase'
@@ -437,6 +446,7 @@ export function startFlight(
     playing: () => playing,
 
     setSpeed(next) {
+      readPlaybackClock(performance.now())
       speed = next
     },
 
@@ -444,6 +454,8 @@ export function startFlight(
       if (!map || !isReady) return
       playing = false
       ended = false
+      elapsedAtSpeed = 0
+      showSeekTarget = true
       t = 0
       mode = 'overview'
       transition = null
@@ -468,6 +480,8 @@ export function startFlight(
 
       last = performance.now()
       if (ended || t >= timeline.duration) {
+        elapsedAtSpeed = 0
+        showSeekTarget = true
         t = 0
         ended = false
         mode = 'chase'
@@ -485,6 +499,7 @@ export function startFlight(
     },
 
     pause() {
+      readPlaybackClock(performance.now())
       playing = false
       if (transition?.freeze) transition = null
     },
