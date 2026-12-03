@@ -1,4 +1,5 @@
 import { distanceM, nearestOnRoute, sampleAtDistance } from '../core'
+import { segmentBlocks, squaredDistanceToBlock } from '../core/route-blocks'
 import type { Poi, PoiKind, PoiOnRoute, Route } from '../types'
 
 export const DEFAULT_POI_RADIUS_M = 100
@@ -90,7 +91,6 @@ export async function poisAlongRoute(route: Route, withinM: number = DEFAULT_POI
   return kept.sort((a, b) => a.routeDistanceM - b.routeDistanceM)
 }
 
-// ponytail: bbox prefilter, then an O(route points) scan per candidate POI; a route spanning most of Taiwan with thousands of candidates gets slow, the upgrade is a grid index over route segments.
 function firstRun(route: Route, poi: Poi, withinM: number): [number, number] | null {
   const points = route.points
   const kx = Math.cos((poi.lat * Math.PI) / 180)
@@ -98,20 +98,27 @@ function firstRun(route: Route, poi: Poi, withinM: number): [number, number] | n
 
   let start = -1
 
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!
-    const b = points[i]!
-    const ax = (a.lon - poi.lon) * kx
-    const ay = a.lat - poi.lat
-    const dx = (b.lon - poi.lon) * kx - ax
-    const dy = b.lat - poi.lat - ay
-    const len2 = dx * dx + dy * dy
-    let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
-    if (a.distanceM === b.distanceM) t = t < 0.5 ? 0 : 1
-    const inside = (ax + t * dx) ** 2 + (ay + t * dy) ** 2 <= limit
+  for (const block of segmentBlocks(points)) {
+    if (squaredDistanceToBlock(block, poi, kx) > limit) {
+      if (start >= 0) return [start, block.first - 1]
+      continue
+    }
 
-    if (inside && start < 0) start = i - 1
-    if (!inside && start >= 0) return [start, i - 1]
+    for (let i = block.first; i <= block.last; i++) {
+      const a = points[i - 1]!
+      const b = points[i]!
+      const ax = (a.lon - poi.lon) * kx
+      const ay = a.lat - poi.lat
+      const dx = (b.lon - poi.lon) * kx - ax
+      const dy = b.lat - poi.lat - ay
+      const len2 = dx * dx + dy * dy
+      let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+      if (a.distanceM === b.distanceM) t = t < 0.5 ? 0 : 1
+      const inside = (ax + t * dx) ** 2 + (ay + t * dy) ** 2 <= limit
+
+      if (inside && start < 0) start = i - 1
+      if (!inside && start >= 0) return [start, i - 1]
+    }
   }
 
   return start < 0 ? null : [start, points.length - 1]
