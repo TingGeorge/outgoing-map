@@ -100,6 +100,51 @@ test('next and previous jump to the right stop and photo', async ({ page }) => {
   await expect(popup(page)).toBeVisible()
 })
 
+test('a photo that finishes loading after the lightbox closes is released', async ({ page }) => {
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { id } = await seed(page)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page).locator('img')).toBeVisible()
+
+  const urls = await page.evaluateHandle(() => {
+    const made: string[] = []
+    const released: string[] = []
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    let closing = false
+    // Close the lightbox after it requests the JPEG, before IndexedDB can deliver it.
+    const get = IDBObjectStore.prototype.get
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key)
+      const close = document.querySelector<HTMLButtonElement>('button[aria-label="關閉照片"]')
+      if (this.name === 'blobs' && close && !closing) {
+        closing = true
+        queueMicrotask(() => close.click())
+      }
+      return request
+    }
+    URL.createObjectURL = (blob) => {
+      const url = create(blob)
+      if (closing && blob instanceof Blob && blob.type === 'image/jpeg') made.push(url)
+      return url
+    }
+    URL.revokeObjectURL = (url) => {
+      released.push(url)
+      revoke(url)
+    }
+    return { made, released }
+  })
+
+  await popup(page).tap()
+  await expect.poll(() => urls.evaluate(({ made }) => made.length)).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: '照片' })).toBeHidden()
+  await page.evaluate(() => { location.hash = '/settings' })
+  await expect(page.getByRole('heading', { level: 1, name: '設定' })).toBeVisible()
+  await expect.poll(() => urls.evaluate(({ made, released }) => made.filter((url) => !released.includes(url)).length)).toBe(0)
+})
+
 test('seeking on the scrubber moves the flight and the end offers a replay', async ({ page }) => {
   const { id } = await seed(page, { photos: false })
   await open(page, id)

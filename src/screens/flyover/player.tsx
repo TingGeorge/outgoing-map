@@ -131,8 +131,9 @@ function usePhotoUrl(id: string) {
     const fetchSize = async (size: 'thumb' | 'full') => {
       const u = await getPhotoUrl(id, size).catch(() => undefined)
       if (!u) return
+      if (!live) return URL.revokeObjectURL(u)
       made.push(u)
-      if (live) setUrl(u)
+      setUrl(u)
     }
 
     void fetchSize('thumb').then(() => {
