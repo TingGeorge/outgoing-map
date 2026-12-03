@@ -39,6 +39,32 @@ const photo =(over: Partial<Photo>): Photo => ({
   ...over,
 })
 
+test('GPX segments keep independent distance and ascent even without timestamps', () => {
+  const route = buildRoute([tp(121, 100), tp(121.001, 110), { ...tp(121.045, 300), segment: 1 }, { ...tp(121.046, 310), segment: 1 }], [])
+  expect(route.totalDistanceM).toBeCloseTo(2 * distanceM(tp(121), tp(121.001)), 4)
+  expect(routeStats(route).ascentM).toBe(20)
+  expect(isRouteGap(route.points[1]!, route.points[2]!)).toBe(true)
+})
+
+test('overlapping segment clocks keep both walks, and missing elevation does not bridge a break', () => {
+  const track = [tp(121, 100, t0), tp(121.001, null, t0 + 10 * MIN),
+    { ...tp(121.045, 300, t0 + 5 * MIN), segment: 1 }, { ...tp(121.046, 310, t0 + 15 * MIN), segment: 1 }]
+  const route = buildRoute(track, [])
+  expect(routeStats(route).distanceM).toBeCloseTo(2 * distanceM(track[0]!, track[1]!), 4)
+  expect(elevationProfile(route)!.samples.map(p => !!p.breakBefore)).toEqual([false, true, false])
+  expect(nearestOnRoute(route, track[2]!)!.point.lon).toBe(121.045)
+  expect(nearestOnRoute(route, tp(121.023))!.offsetM).toBeGreaterThan(2000)
+})
+
+test('time inside a known recording break cannot locate a photo', () => {
+  const track = [tp(121, 100, t0), tp(121.001, 110, t0 + MIN),
+    { ...tp(121.045, 300, t0 + 4 * MIN), segment: 1 }, { ...tp(121.046, 310, t0 + 5 * MIN), segment: 1 }]
+  const route = buildRoute(track, [photo({ takenAt: t0 + 2 * MIN })])
+  expect(route.startAt).toBe(t0)
+  expect(sampleAtTime(route, t0 + 2 * MIN)).toBeNull()
+  expect(sampleAtTime(route, t0 + 4 * MIN)).toMatchObject({ lon: 121.045, ele: 300 })
+})
+
 describe('distanceM', () => {
   test('known distances', () => {
     expect(distanceM({ lat: 24, lon: 121 }, { lat: 24, lon: 121 })).toBe(0)

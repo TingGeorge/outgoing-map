@@ -78,7 +78,7 @@ export async function poisAlongRoute(route: Route, withinM: number = DEFAULT_POI
     const near = nearestOnRoute({ ...route, points: points.slice(run[0], run[1] + 1) }, poi)
     if (!near || near.offsetM > withinM) continue
 
-    hits.push({ poi, offsetM: near.offsetM, routeDistanceM: near.routeDistanceM, passedAt: sampleAtDistance(route, near.routeDistanceM)?.time ?? null })
+    hits.push({ poi, offsetM: near.offsetM, routeDistanceM: near.routeDistanceM, passedAt: near.point.time ?? sampleAtDistance(route, near.routeDistanceM)?.time ?? null })
   }
 
   const kept: PoiOnRoute[] = []
@@ -106,7 +106,8 @@ function firstRun(route: Route, poi: Poi, withinM: number): [number, number] | n
     const dx = (b.lon - poi.lon) * kx - ax
     const dy = b.lat - poi.lat - ay
     const len2 = dx * dx + dy * dy
-    const t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+    let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+    if (a.distanceM === b.distanceM) t = t < 0.5 ? 0 : 1
     const inside = (ax + t * dx) ** 2 + (ay + t * dy) ** 2 <= limit
 
     if (inside && start < 0) start = i - 1

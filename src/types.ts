@@ -12,6 +12,7 @@ export interface LatLon {
 }
 
 export interface TrackPoint extends LatLon {
+  segment?: number
   time: EpochMs | null
   ele: number | null
 }
@@ -104,6 +105,7 @@ export interface RouteSample extends LatLon {
 }
 
 export interface NearestOnRoute {
+  point: TrackPoint
   routeDistanceM: number
   offsetM: number
 }
@@ -142,6 +144,7 @@ export type TimelineItem =
   | { kind: 'photo'; time: EpochMs | null; routeDistanceM: number | null; photo: Photo }
 
 export interface ElevationSample {
+  breakBefore?: true
   distanceM: number
   ele: number
 }

@@ -17,7 +17,7 @@ import type {
 import { renderImage } from './image'
 
 const DB_NAME = 'hiking-memories'
-const DB_VERSION = 4
+const DB_VERSION = 5
 
 const EXPORT_FORMAT = 'hiking-memories-trip'
 const EXPORT_VERSION = 1
@@ -563,7 +563,10 @@ function notArchive(): never {
 
 function readPoint(v: unknown): TrackPoint {
   if (!isObject(v) || !isLatLon(v) || !isNumberOrNull(v.ele) || !isNumberOrNull(v.time)) notArchive()
-  return { lat: v.lat as number, lon: v.lon as number, ele: v.ele, time: v.time }
+  const point = { lat: v.lat as number, lon: v.lon as number, ele: v.ele, time: v.time }
+  if (v.segment === undefined) return point
+  if (typeof v.segment !== 'number' || !Number.isSafeInteger(v.segment) || v.segment < 0) notArchive()
+  return { ...point, segment: v.segment }
 }
 
 function readGps(v: unknown): PhotoGps | null {
