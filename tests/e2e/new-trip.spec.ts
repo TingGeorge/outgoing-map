@@ -45,7 +45,7 @@ test('a GPX plus the four photos make a trip and land on the journal', async ({ 
 
   await expect(page.getByRole('heading', { level: 1, name: '回憶存好了' })).toBeVisible()
   await expect(page.getByText('加入了 4 張照片')).toBeVisible()
-  await expect(page.getByText('依拍攝時間放上路線')).toBeVisible()
+  await expect(page.getByText('依拍攝時間安排播放進度')).toBeVisible()
 
   await page.getByRole('button', { name: '看這趟日誌' }).click()
   await expect(page).toHaveURL(/#\/trip\/[^/]+$/)
@@ -143,7 +143,7 @@ test('photos from another day than the GPX: the GPX time is not used, the photo 
   await expect(page.getByText('時間', { exact: true })).toHaveCount(0)
 
   await page.locator('ol').getByRole('button', { name: /^打開照片/ }).first().click()
-  await expect(page.getByRole('dialog', { name: '照片' }).getByText('在路線上的位置：依照片的位置放上路線')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '照片' }).getByText('位置來自照片 GPS')).toBeVisible()
 })
 
 test('one photo with a GPX from another day shows its single time', async ({ page }) => {
@@ -155,7 +155,7 @@ test('one photo with a GPX from another day shows its single time', async ({ pag
   await expect(page.getByText('這個 GPX 檔的時間和照片的拍攝時間對不上，會改用照片的時間來排列。')).toBeVisible()
   await page.getByRole('button', { name: '建立回憶' }).click()
 
-  await expect(page.getByText('依照片的位置放上路線')).toBeVisible()
+  await expect(page.getByText('依照片位置安排播放進度')).toBeVisible()
   await page.getByRole('button', { name: '看這趟日誌' }).click()
   await expect(page.getByText('照片拍攝於 07:20', { exact: true })).toBeVisible()
 })

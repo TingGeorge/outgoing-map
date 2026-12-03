@@ -66,8 +66,8 @@ export const Timeline = memo(function Timeline({ items, loop, onOpen }: Props) {
       {rest.length > 0 && (
         <>
           <div className={s.restHead}>
-            <h3>沒放上路線的照片</h3>
-            <p>這些照片沒有拍攝時間，或離路線太遠，所以排在最後。</p>
+            <h3>缺少時間或位置的照片</h3>
+            <p>這些照片缺少拍攝時間或可用的位置，因此列在最後。</p>
           </div>
           <ol className={s.rows}>{rest.map(row)}</ol>
         </>

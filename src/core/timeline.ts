@@ -9,6 +9,11 @@ export const MAX_ORDER_SAMPLES = 20_000
 
 export const MAX_ORDER_CELLS = 4_000_000
 
+// Placement describes progress along the hike. A recorded photo fix can be elsewhere.
+export function photoPosition(photo: Photo) {
+  return photo.gps ?? (photo.placement.source === 'none' ? null : photo.placement)
+}
+
 export function placePhotos(photos: Photo[], route: Route): Placement[] {
   const byTime = (photo: Photo): Placement | null => {
     const s = photo.takenAt === null ? null : sampleAtTime(route, photo.takenAt)

@@ -138,11 +138,11 @@ function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void 
             <p className={s.summaryHead}>加入了 {added} 張照片</p>
             <dl className={s.counts}>
               <div>
-                <dt>依拍攝時間放上路線</dt>
+                <dt>依拍攝時間安排播放進度</dt>
                 <dd>{byTime}</dd>
               </div>
               <div>
-                <dt>依照片的位置放上路線</dt>
+                <dt>依照片位置安排播放進度</dt>
                 <dd>{byPhoto}</dd>
               </div>
               {farPhoto > 0 && (
@@ -486,7 +486,7 @@ export function NewTripScreen() {
           <p className={s.hint}>
             {gpx && (madeUpTime || gpx.startAt === null)
               ? '照片會依自己的位置資訊放到路線上，沒有位置資訊的照片放不上去。'
-              : '照片會依拍攝時間放到路線上，所以沒有位置資訊的照片，有 GPX 也放得上去。'}
+              : '圖釘優先使用照片 GPS。缺少 GPS 時，會依拍攝時間從軌跡推估位置。'}
           </p>
           {photos.length > 0 && (
             <p className={s.count} aria-live="polite">

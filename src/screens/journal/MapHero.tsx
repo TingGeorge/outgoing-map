@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import type { GeoJSONSource, LngLatBoundsLike, Map as MlMap, Marker } from 'maplibre-gl'
-import { distanceM, sampleAtDistance } from '../../core'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { GeoJSONSource, Map as MlMap, Marker } from 'maplibre-gl'
+import { distanceM, photoPosition, sampleAtDistance } from '../../core'
 import { getKey, validateKey } from '../../key'
 import { loadMapLibre, mapContainer, type MapLibre } from '../../map/maplibre'
 import { flatStyle, routeLayers } from '../../map/sources'
 import { getPhotoUrl } from '../../storage'
-import type { Photo, PoiOnRoute, Route } from '../../types'
+import type { LatLon, Photo, PoiOnRoute, Route } from '../../types'
 import { Button, CloseIcon, ExpandIcon, IconButton, Notice, formatMetres } from '../../ui'
 import { photoAlt } from './text'
 import { routeSections } from './sections'
@@ -44,32 +44,31 @@ function padding(expanded: boolean, map?: MlMap) {
     : { top: 96, bottom: Math.max(76, attribution + 62), left: 52, right: 52 }
 }
 
-function bounds(route: Route): LngLatBoundsLike {
-  let w = Infinity
-  let so = Infinity
-  let e = -Infinity
-  let n = -Infinity
+type Bounds = [west: number, south: number, east: number, north: number]
 
-  for (const p of route.points) {
-    w = Math.min(w, p.lon)
-    e = Math.max(e, p.lon)
-    so = Math.min(so, p.lat)
-    n = Math.max(n, p.lat)
+function bounds(route: Route, photos: Photo[]): Bounds {
+  const area: Bounds = [Infinity, Infinity, -Infinity, -Infinity]
+  const extend = ({ lon, lat }: LatLon) => {
+    area[0] = Math.min(area[0], lon)
+    area[1] = Math.min(area[1], lat)
+    area[2] = Math.max(area[2], lon)
+    area[3] = Math.max(area[3], lat)
   }
 
-  return [w, so, e, n]
+  route.points.forEach(extend)
+  for (const photo of photos) {
+    const at = photoPosition(photo)
+    if (at) extend(at)
+  }
+  return area
 }
 
-function fit(map: MlMap, route: Route, expanded: boolean, animate: boolean) {
-  if (route.points.length === 0) return
-
-  if (route.points.length === 1) {
-    const p = route.points[0]!
-    map.jumpTo({ center: [p.lon, p.lat], zoom: 14 })
+function fit(map: MlMap, area: Bounds, expanded: boolean) {
+  if (area[0] === area[2] && area[1] === area[3]) {
+    map.jumpTo({ center: [area[0], area[1]], zoom: 14 })
     return
   }
-
-  map.fitBounds(bounds(route), { padding: padding(expanded, map), maxZoom: 16, animate })
+  map.fitBounds(area, { padding: padding(expanded, map), maxZoom: 16, animate: false })
 }
 
 function el(className: string | undefined) {
@@ -144,8 +143,10 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
   const [ready, setReady] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
 
-  const latest = useRef({ route, expanded, onOpenPhoto })
-  latest.current = { route, expanded, onOpenPhoto }
+  const area = useMemo(() => bounds(route, photos), [route, photos])
+  const areaKey = area.join(',')
+  const latest = useRef({ route, area, expanded, onOpenPhoto })
+  latest.current = { route, area, expanded, onOpenPhoto }
 
   useEffect(() => {
     let cancelled = false
@@ -177,7 +178,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
           touchPitch: false,
           maxPitch: 0,
           locale: LOCALE,
-          bounds: latest.current.route.points.length > 1 ? bounds(latest.current.route) : undefined,
+          bounds: latest.current.area,
           fitBoundsOptions: { padding: padding(false), maxZoom: 16 },
         })
       } catch {
@@ -236,8 +237,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     const geometry = lines.length > 1 ? ({ type: 'MultiLineString', coordinates: lines } as const) : ({ type: 'LineString', coordinates: lines[0] ?? [] } as const)
     source?.setData({ type: 'Feature', properties: {}, geometry })
 
-    fit(current.map, route, latest.current.expanded, false)
-  }, [ready, routeKey])
+    fit(current.map, latest.current.area, latest.current.expanded)
+  }, [ready, routeKey, areaKey])
 
   const photoKey = photos.map((p) => `${p.id}:${p.caption}:${p.placement.source}`).join('|')
   const poiKey = pois.map((h) => h.poi.id).join('|')
@@ -300,8 +301,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     }
 
     for (const photo of photos) {
-      const p = photo.placement
-      if (p.source === 'none') continue
+      const p = photoPosition(photo)
+      if (!p) continue
 
       const button = document.createElement('button')
       button.type = 'button'
@@ -390,7 +391,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
 
     const frame = requestAnimationFrame(() => {
       map.resize()
-      fit(map, latest.current.route, expanded, false)
+      fit(map, latest.current.area, expanded)
     })
 
     return () => cancelAnimationFrame(frame)
