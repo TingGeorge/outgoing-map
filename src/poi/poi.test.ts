@@ -89,6 +89,15 @@ describe('poisAlongRoute', () => {
     expect(hits[0]!.passedAt).toBeCloseTo(t0 + 5 * MIN, -3)
   })
 
+  test('a long out-and-back records the first visit across a search block boundary', async () => {
+    const outward = Array.from({ length: 150 }, (_, i) => 121 + i * 0.0001)
+    const r = route([...outward, ...outward.slice().reverse()])
+    const [hit] = await along(r, [[1, '景點', 0, 24, outward[64]!, null]])
+
+    expect(hit!.passedAt).toBe(t0 + 64 * 10 * MIN)
+    expect(hit!.routeDistanceM).toBeCloseTo(r.points[64]!.distanceM, 5)
+  })
+
   test('radius boundary', async () => {
     const r = route([121, 121.02], false)
     const rows: Parameters<typeof file>[0] = [

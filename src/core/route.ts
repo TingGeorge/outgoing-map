@@ -1,3 +1,4 @@
+import { segmentBlocks, squaredDistanceToBlock } from './route-blocks'
 import { PHOTO_TIME_TOLERANCE_MS } from '../types'
 import type {
   ElevationProfile,
@@ -306,18 +307,28 @@ export function nearestOnRoute(route: Route, point: LatLon): NearestOnRoute | nu
 
   let best = { d2: Infinity, i: 1, t: 0 }
 
-  // ponytail: linear scan over every segment, O(n) per query; fine for one trip's photos and POIs, a grid index is the upgrade if this is ever called per frame.
-  for (let i = 1; i < points.length; i++) {
-    const ax = x(points[i - 1]!)
-    const ay = y(points[i - 1]!)
-    const dx = x(points[i]!) - ax
-    const dy = y(points[i]!) - ay
-    const len2 = dx * dx + dy * dy
-    let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
-    if (points[i - 1]!.distanceM === points[i]!.distanceM) t = t < 0.5 ? 0 : 1
-    const d2 = (ax + t * dx) ** 2 + (ay + t * dy) ** 2
+  const blocks = segmentBlocks(points)
+  // A real vertex gives a safe initial search radius, even on a recording gap.
+  let radius2 = Infinity
+  for (const block of blocks) {
+    const vertex = points[block.first - 1]!
+    radius2 = Math.min(radius2, x(vertex) ** 2 + y(vertex) ** 2)
+  }
 
-    if (d2 < best.d2) best = { d2, i, t }
+  for (const block of blocks) {
+    if (squaredDistanceToBlock(block, point, kx) > Math.min(radius2, best.d2)) continue
+    for (let i = block.first; i <= block.last; i++) {
+      const ax = x(points[i - 1]!)
+      const ay = y(points[i - 1]!)
+      const dx = x(points[i]!) - ax
+      const dy = y(points[i]!) - ay
+      const len2 = dx * dx + dy * dy
+      let t = len2 > 0 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0
+      if (points[i - 1]!.distanceM === points[i]!.distanceM) t = t < 0.5 ? 0 : 1
+      const d2 = (ax + t * dx) ** 2 + (ay + t * dy) ** 2
+
+      if (d2 < best.d2) best = { d2, i, t }
+    }
   }
 
   const a = points[best.i - 1]!

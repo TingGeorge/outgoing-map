@@ -59,6 +59,16 @@ function alongRoute(route: Route, photos: Photo[], anchors: { time: number; d: n
   const lows = timed.map((p) => anchors.reduce((lo, a) => (a.time <= p.takenAt! ? Math.max(lo, a.d) : lo), 0))
   const highs = timed.map((p) => anchors.reduce((hi, a) => (a.time >= p.takenAt! ? Math.min(hi, a.d) : hi), route.totalDistanceM))
 
+  // If the closest fixes already follow the hike, there is no ordering conflict to solve.
+  const inOrder = timed.every((p, i) => {
+    const d = nearest.get(p)!.routeDistanceM
+    return d >= lows[i]! && d <= highs[i]! && (i === 0 || d >= nearest.get(timed[i - 1]!)!.routeDistanceM)
+  })
+  if (inOrder) {
+    for (const p of timed) out.set(p, nearest.get(p)!)
+    return out
+  }
+
   const step = Math.max(ORDER_STEP_M, route.totalDistanceM / MAX_ORDER_SAMPLES, (route.totalDistanceM * timed.length) / MAX_ORDER_CELLS)
   const grid: number[] = []
 
