@@ -90,8 +90,9 @@ test('new memory and settings lay their cards out in two columns, and the create
   expect(await noSideScroll(page)).toBe(true)
 
   await page.goto('./#/settings')
-  const key = (await page.getByRole('region', { name: '地圖鑰匙' }).boundingBox())!
-  const about = (await page.getByRole('region', { name: '關於' }).boundingBox())!
+  // WebKit's multicol region bounds include empty fragments from the other column.
+  const key = (await page.getByRole('heading', { name: '地圖鑰匙' }).boundingBox())!
+  const about = (await page.getByRole('heading', { name: '關於' }).boundingBox())!
   expect(about.x).toBeGreaterThan(key.x + key.width)
   expect(await noSideScroll(page)).toBe(true)
 })
