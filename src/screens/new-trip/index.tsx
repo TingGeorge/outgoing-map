@@ -143,7 +143,7 @@ function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void 
             )}
             {farPhoto > 0 && (
               <p className={s.hint}>
-                其中 {farPhoto} 張的 GPS 距路線超過 {SNAP_TO_ROUTE_M} 公尺。可在日誌查看原始位置，立體播放時不顯示這些圖釘。
+                其中 {farPhoto} 張的 GPS 距路線超過 {SNAP_TO_ROUTE_M} 公尺。有對應的軌跡時間時會推估位置。原始 GPS 仍可在日誌查看。
               </p>
             )}
           </Card>
@@ -522,7 +522,7 @@ export function NewTripScreen() {
           <p className={s.hint}>
             {gpx && (madeUpTime || gpx.startAt === null)
               ? '照片會依自己的位置資訊放到路線上，沒有位置資訊的照片放不上去。'
-              : '圖釘優先使用照片 GPS。缺少 GPS 時，會依拍攝時間從軌跡推估位置。'}
+              : '優先用照片的 GPS。定位缺漏或差距太大時，會用拍攝時間和軌跡推估位置。'}
           </p>
           <p className={s.hint}>時間以台灣時間顯示。照片未記錄時區時，會以台灣時間讀取。</p>
           {photos.length > 0 && (

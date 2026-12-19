@@ -171,6 +171,11 @@
   cursor: pointer;
 }
 
+.photoPin[data-estimated] .photoRing {
+  outline: 2px dashed #155841;
+  outline-offset: 2px;
+}
+
 .photoRing {
   width: 36px;
   height: 36px;

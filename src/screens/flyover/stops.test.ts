@@ -11,7 +11,7 @@ function photo(takenAt: number | null, lon?: number): Photo {
     gps: lon === undefined ? null : { lat: 24, lon, ele: null, heading: null }, placement: { source: 'none' } }
 }
 
-it('uses the route clock for cards and only measured GPS near recorded sections for pins', () => {
+it('estimates pins from continuous GPX time and never bridges an outage', () => {
   const route = buildRoute([point(121, day), point(121.01, day + hour), point(121.05, day + 2 * hour, 1), point(121.06, day + 3 * hour, 1)], [])
   const missing = photo(day + hour / 2)
   missing.placement = { source: 'track', lat: 24, lon: 121.005, ele: 50, routeDistanceM: 500 }
@@ -19,7 +19,11 @@ it('uses the route clock for cards and only measured GPS near recorded sections 
   const on = photo(day + 2.5 * hour, 121.0551)
   const stops = flightStops(route, [on, photo(null, 121), gap, missing])
   expect(stops.map(s => s.id)).toEqual([missing.id, gap.id, on.id])
-  expect(stops.map(s => s.pin)).toEqual([null, null, on.gps])
+  expect(stops[0]!.pin?.lon).toBeCloseTo(121.005)
+  expect(stops[0]!.locationNote).toBe('依拍攝時間推估位置')
+  expect(stops[1]!.pin).toBeNull()
+  expect(stops[1]!.locationNote).toBe('拍攝時軌跡中斷')
+  expect(stops[2]!.pin).toEqual(on.gps)
   expect(stops.map(s => s.routeDistanceM / route.totalDistanceM)).toEqual([expect.closeTo(0.25), expect.closeTo(0.5), expect.closeTo(0.75)])
 })
 
@@ -40,4 +44,15 @@ it('retains separate GPS stops for photos shot in the same second without a GPX 
   const stops = flightStops(route, [late, early])
   expect(stops.map(s => s.pin)).toEqual([early.gps, late.gps])
   expect(stops.map(s => s.routeDistanceM / route.totalDistanceM)).toEqual([expect.closeTo(0.2), expect.closeTo(0.8)])
+})
+
+it('retains the measured fix and never pins an early or late photo at a clipped endpoint', () => {
+  const route = buildRoute([point(121, day), point(121.01, day + hour)], [])
+  const far = photo(day + hour / 2, 121.08)
+  const stops = flightStops(route, [photo(day - 1, 121.08), far, photo(day + hour + 1, 121.08)])
+  expect(stops[0]!.pin).toBeNull()
+  expect(stops[1]!.pin?.lon).toBeCloseTo(121.005)
+  expect(stops[1]!.gps?.lon).toBe(121.08)
+  expect(far.gps?.lon).toBe(121.08)
+  expect(stops[2]!.pin).toBeNull()
 })

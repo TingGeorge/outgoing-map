@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { GeoJSONSource, Map as MlMap, Marker } from 'maplibre-gl'
-import { distanceM, nearestOnRoute, photoPosition, sampleAtDistance, SNAP_TO_ROUTE_M } from '../../core'
+import { distanceM, nearestOnRoute, photoPin, photoPosition, sampleAtDistance, SNAP_TO_ROUTE_M } from '../../core'
 import { getKey, validateKey } from '../../key'
 import { loadMapLibre, mapContainer, type MapLibre } from '../../map/maplibre'
 import { flatStyle, routeLayers } from '../../map/sources'
@@ -184,6 +184,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
 
   const hike = useMemo(() => bounds(route, photos, false), [route, photos])
   const entire = useMemo(() => bounds(route, photos, true), [route, photos])
+  const pins = useMemo(() => photos.map(photo => photoPin(route, photo)), [route, photos])
+  const hasRemote = pins.some(p => p.nearest && p.nearest.offsetM > SNAP_TO_ROUTE_M)
   const area = showAll ? entire : hike
   const areaKey = area.join(',')
   const latest = useRef({ route, area, expanded, onOpenPhoto })
@@ -345,13 +347,19 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       poiEntries.push({ marker, box: label, flip: true })
     }
 
-    for (const photo of photos) {
-      const p = photoPosition(photo)
+    for (const [index, photo] of photos.entries()) {
+      const { pin, estimated } = pins[index]!
+      const p = showAll && photo.gps ? photo.gps : pin
       if (!p) continue
 
       const button = document.createElement('button')
       button.type = 'button'
       button.className = s.photoPin ?? ''
+      if (estimated && !(showAll && photo.gps)) {
+        button.dataset.estimated = 'true'
+        button.title = '依拍攝時間推估位置'
+        button.setAttribute('aria-description', button.title)
+      }
       button.setAttribute('aria-label', `打開照片：${photoAlt(photo)}`)
 
       const ring = el(s.photoRing)
@@ -426,7 +434,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       for (const e of entries) e.marker.remove()
       for (const [url, img] of urls) release(url, img)
     }
-  }, [ready, route, photos, pois])
+  }, [ready, route, photos, pois, pins, showAll])
 
   useEffect(() => {
     const current = mapRef.current
@@ -497,7 +505,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       <div ref={container} className={`${s.map} ${mapContainer}`} />
 
       {(!ready || unavailable) && <RoutePreview route={route} area={area} loading={!unavailable} />}
-      {ready && !unavailable && entire.join(',') !== hike.join(',') && (
+      {ready && !unavailable && (hasRemote || entire.join(',') !== hike.join(',')) && (
         <button type="button" className={s.fitPhotos} onClick={() => setShowAll(!showAll)}>
           {showAll ? '看完整路線' : '顯示全部照片位置'}
         </button>

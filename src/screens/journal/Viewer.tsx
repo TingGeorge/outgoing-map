@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { photoPosition } from '../../core'
+import { photoPin } from '../../core'
 import { TEXT_LIMITS, deletePhoto, getPhotoUrl, updatePhoto, updateTrip } from '../../storage'
-import type { Photo } from '../../types'
+import type { Photo, Route } from '../../types'
 import {
   BackIcon,
   Button,
@@ -24,6 +24,7 @@ import { photoAlt } from './text'
 import s from './journal.module.css'
 
 interface Props {
+  route: Route
   photos: Photo[]
   photoId: string
   notes: Map<string, string>
@@ -37,7 +38,7 @@ interface Props {
 const SWIPE_PX = 50
 const CAPTION_DEBOUNCE_MS = 800
 
-export function Viewer({ photos, notes, photoId, tripId, coverId, onSelect, onClose, reload }: Props) {
+export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelect, onClose, reload }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const index = Math.max(0, photos.findIndex((p) => p.id === photoId))
   const photo = photos[index]
@@ -98,7 +99,7 @@ export function Viewer({ photos, notes, photoId, tripId, coverId, onSelect, onCl
 
   if (!photo) return null
 
-  const position = photoPosition(photo)
+  const position = photo.gps ?? photoPin(route, photo).pin
   const isCover = coverId === photo.id
 
   const setCover = async () => {

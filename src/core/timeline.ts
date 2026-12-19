@@ -14,6 +14,32 @@ export function photoPosition(photo: Photo) {
   return photo.gps ?? (photo.placement.source === 'none' ? null : photo.placement)
 }
 
+// Unlike playback progress, a location must not be clamped to either end of the hike.
+export function photoPin(route: Route, photo: Photo) {
+  const { gps, takenAt } = photo
+  const near = gps && nearestOnRoute(route, gps)
+  if (gps && (!near || near.offsetM <= SNAP_TO_ROUTE_M)) {
+    return { pin: gps, estimated: false, note: '', nearest: near }
+  }
+
+  if (route.source === 'gpx' && takenAt !== null && route.startAt !== null && route.endAt !== null) {
+    if (takenAt < route.startAt || takenAt > route.endAt) {
+      return { pin: null, estimated: false, note: '拍攝時間在記錄時段外', nearest: near }
+    }
+
+    const at = sampleAtTime(route, takenAt)
+    if (at) {
+      const pin = { lat: at.lat, lon: at.lon, ele: at.ele, heading: null }
+      return { pin, estimated: true, note: '依拍攝時間推估位置', nearest: near }
+    }
+
+    return { pin: null, estimated: false, note: '拍攝時軌跡中斷', nearest: near }
+  }
+
+  const note = gps ? '照片定位與軌跡不符' : '缺少地點資訊'
+  return { pin: null, estimated: false, note, nearest: near }
+}
+
 export function placePhotos(photos: Photo[], route: Route): Placement[] {
   const byTime = (photo: Photo): Placement | null => {
     const s = photo.takenAt === null ? null : sampleAtTime(route, photo.takenAt)

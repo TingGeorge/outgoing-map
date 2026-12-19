@@ -330,7 +330,7 @@ export function startFlight(
     chase.pitch = o.pitch!
     chase.bearing = o.bearing!
 
-    info.eleM = photo ? (photo.gps?.ele ?? NaN) : Number.isNaN(routeEle) && terrain !== null ? terrain / TERRAIN_EXAGGERATION : routeEle
+    info.eleM = photo ? (photo.pin?.ele ?? photo.gps?.ele ?? NaN) : Number.isNaN(routeEle) && terrain !== null ? terrain / TERRAIN_EXAGGERATION : routeEle
     info.time = time
     point[0] = lon
     point[1] = lat
