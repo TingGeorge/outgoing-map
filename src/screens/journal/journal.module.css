@@ -813,6 +813,8 @@
   flex: 1;
   min-height: 0;
   display: grid;
+  /* Keep the photo’s intrinsic size from expanding the grid over the details. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
   touch-action: pan-y pinch-zoom;
@@ -960,7 +962,6 @@
   .stage {
     grid-area: stage;
     min-width: 0;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     overflow: hidden;
     padding-bottom: calc(var(--safe-bottom) + 8px);
   }
