@@ -121,6 +121,10 @@ async function checkOfflineHeading(page: Page) {
     .poll(
       () =>
         page.evaluate(async () => {
+          // A recovered stylesheet loads subsets asynchronously. Don't go
+          // offline as soon as the first completed subset enters the cache.
+          await document.fonts.ready
+          if (![...document.fonts].some(face => face.family.includes('LXGW WenKai TC') && face.status === 'loaded')) return false
           const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith('https://fonts.g'))
           const cached = (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat()
           return loaded.some(u => u.startsWith('https://fonts.gstatic.com/')) && loaded.every((u) => cached.includes(u))
