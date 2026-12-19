@@ -515,11 +515,9 @@ describe('export and import', () => {
       return new Blob([zip])
     }
 
-    const real = 32 * 1024 * 1024
-    const lying = lie(zipSync({ 'manifest.json': manifest, 'photos/p.jpg': new Uint8Array(real) }, { level: 9 }), 1000)
-    await expect(storage.importTrip(lying)).rejects.toThrow('這個匯出檔太大，無法匯入')
-
+    // Compress the large fixture once. Patch only a copy for the early-stop case.
     const atLimit = zipSync({ 'manifest.json': manifest, 'photos/p.jpg': new Uint8Array(IMPORT_LIMITS.entryBytes) }, { level: 9 })
+    await expect(storage.importTrip(lie(atLimit.slice(), 1000))).rejects.toThrow('這個匯出檔太大，無法匯入')
     await expect(storage.importTrip(new Blob([atLimit]))).resolves.toMatchObject({ title: 't' })
     await expect(storage.importTrip(lie(atLimit, IMPORT_LIMITS.entryBytes - 1))).rejects.toThrow('這個匯出檔太大，無法匯入')
   })

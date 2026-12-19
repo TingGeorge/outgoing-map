@@ -327,7 +327,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       const img = document.createElement('img')
       img.alt = ''
       img.decoding = 'async'
-      img.loading = 'lazy'
+      // entry.load already defers hidden pins. Native lazy loading can leave decode()
+      // pending forever after the marker is removed, keeping its blob URL alive.
       ring.append(img)
 
       const badge = el(s.pinBadge)
