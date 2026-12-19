@@ -22,9 +22,17 @@ export function photoPin(route: Route, photo: Photo) {
     return { pin: gps, estimated: false, note: '', nearest: near }
   }
 
-  if (route.source === 'gpx' && takenAt !== null && route.startAt !== null && route.endAt !== null) {
+  if (route.source === 'gpx' && takenAt !== null) {
+    if (route.startAt === null || route.endAt === null) {
+      const note = route.gpxTimeMismatch ? '照片與 GPX 時間對不上' : 'GPX 缺少時間，無法推估位置'
+      return { pin: null, estimated: false, note, nearest: near }
+    }
+
     if (takenAt < route.startAt || takenAt > route.endAt) {
-      return { pin: null, estimated: false, note: '拍攝時間在記錄時段外', nearest: near }
+      const before = takenAt < route.startAt
+      const diff = before ? route.startAt - takenAt : takenAt - route.endAt
+      const note = (before ? '比軌跡開始早' : '比軌跡結束晚') + timeDifference(diff)
+      return { pin: null, estimated: false, note, nearest: near }
     }
 
     const at = sampleAtTime(route, takenAt)
@@ -36,8 +44,30 @@ export function photoPin(route: Route, photo: Photo) {
     return { pin: null, estimated: false, note: '拍攝時軌跡中斷', nearest: near }
   }
 
-  const note = gps ? '照片定位與軌跡不符' : '缺少地點資訊'
+  const note = gps ? '無法推估位置' : '缺少地點資訊'
   return { pin: null, estimated: false, note, nearest: near }
+}
+
+function timeDifference(ms: number): string {
+  if (ms < 1000) {
+    return '不到 1 秒'
+  }
+
+  const seconds = Math.floor(ms / 1000)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60) % 60
+  const parts = []
+  if (hours) {
+    parts.push(`${hours} 小時`)
+  }
+  if (minutes) {
+    parts.push(`${minutes} 分`)
+  }
+  if (seconds % 60) {
+    parts.push(`${seconds % 60} 秒`)
+  }
+
+  return ' ' + parts.join(' ')
 }
 
 export function placePhotos(photos: Photo[], route: Route): Placement[] {

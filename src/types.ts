@@ -93,6 +93,7 @@ export type RouteSource = 'gpx' | 'photos'
 
 export interface Route {
   source: RouteSource
+  gpxTimeMismatch?: true
   points: RoutePoint[]
   totalDistanceM: number
   startAt: EpochMs | null

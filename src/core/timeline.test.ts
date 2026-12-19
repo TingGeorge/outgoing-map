@@ -162,7 +162,7 @@ describe('a drawn GPX with made-up times', () => {
     const route = buildRoute(loop(), shots())
     const untimed = buildRoute(loop().map((p) => ({ ...p, time: null })), [])
 
-    expect(route).toEqual(untimed)
+    expect(route).toEqual({ ...untimed, gpxTimeMismatch: true })
     expect(route.startAt).toBeNull()
     expect(routeStats(route).durationMs).toBeNull()
   })
