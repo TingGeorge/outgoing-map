@@ -1374,7 +1374,7 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()
 })
 
-test('portrait covers and journal photos use enough pixels on high-density screens', async ({ page }) => {
+async function seedPortraitTrips(page: Page) {
   await useFakeKey(page)
   await page.goto('./#/welcome')
   await page.evaluate(async storagePath => {
@@ -1394,6 +1394,10 @@ test('portrait covers and journal photos use enough pixels on high-density scree
   }, STORAGE)
 
   await page.goto('./')
+}
+
+test('portrait covers and journal photos use enough pixels on high-density screens', async ({ page }) => {
+  await seedPortraitTrips(page)
   const cards = page.locator('article a')
   await expect(cards).toHaveCount(2)
   for (const card of await cards.all()) {
@@ -1404,4 +1408,29 @@ test('portrait covers and journal photos use enough pixels on high-density scree
   await cards.last().click()
   await photoButtons(page).first().scrollIntoViewIfNeeded()
   await expect(page.locator('ol img')).toHaveJSProperty('naturalWidth', 1152)
+})
+
+test('a tall portrait fits above the photo details after rotating the phone', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 793 })
+  await seedPortraitTrips(page)
+  await page.locator('article a').first().click()
+  await photoButtons(page).first().click()
+  const dialog = viewer(page)
+  const photo = dialog.getByRole('img')
+  await expect(photo).toHaveJSProperty('naturalHeight', 2048)
+  await expect(photo).toHaveCSS('object-fit', 'contain')
+
+  for (const [width, height] of [[393, 793], [793, 393], [393, 793]] as const) {
+    await page.setViewportSize({ width, height })
+    const image = (await photo.boundingBox())!
+    const stage = (await dialog.locator('[class*="stage"]').boundingBox())!
+    const details = (await dialog.locator('[class*="viewerPanel"]').boundingBox())!
+    expect(image.height).toBeGreaterThan(100)
+    expect(image.y).toBeGreaterThanOrEqual(stage.y - 0.5)
+    expect(image.y + image.height).toBeLessThanOrEqual(stage.y + stage.height + 0.5)
+    expect(overlaps(image, details)).toBe(false)
+  }
+
+  await dialog.getByLabel('照片說明').fill('山頂的風景')
+  await expect(dialog.getByLabel('照片說明')).toHaveValue('山頂的風景')
 })
