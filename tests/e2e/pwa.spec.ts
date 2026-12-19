@@ -39,7 +39,7 @@ test('manifest has the install fields and its icons resolve', async ({ page, req
     display: 'standalone',
     start_url: './',
     scope: './',
-    background_color: '#EEF1E2',
+    background_color: '#FFFFFF',
   })
   expect(manifest.icons.map((i: { purpose: string; sizes: string }) => `${i.sizes}:${i.purpose}`)).toEqual(
     expect.arrayContaining(['192x192:any', '512x512:any', '512x512:maskable']),
@@ -80,7 +80,7 @@ test('service worker precaches every chunk, so each screen and the map library o
   for (const [hash, heading] of [
     ['#/settings', '設定'],
     ['#/new', '新的回憶'],
-    ['#/', /想回味哪一座山/],
+    ['#/', /登山回憶/],
   ] as const) {
     await page.goto(hash)
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
@@ -97,7 +97,7 @@ test('service worker precaches every chunk, so each screen and the map library o
   expect(ours).toEqual([])
 })
 
-test('after one first visit, the handwritten headings still use the web font offline', async ({ page }) => {
+test('after one first visit, the headings still use the web font offline', async ({ page }) => {
   await checkOfflineHeading(page)
 })
 
@@ -124,7 +124,7 @@ async function checkOfflineHeading(page: Page) {
           // A recovered stylesheet loads subsets asynchronously. Don't go
           // offline as soon as the first completed subset enters the cache.
           await document.fonts.ready
-          if (![...document.fonts].some(face => face.family.includes('LXGW WenKai TC') && face.status === 'loaded')) return false
+          if (![...document.fonts].some(face => face.family.includes('Noto Sans TC') && face.status === 'loaded')) return false
           const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith('https://fonts.g'))
           const cached = (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat()
           return loaded.some(u => u.startsWith('https://fonts.gstatic.com/')) && loaded.every((u) => cached.includes(u))
@@ -138,9 +138,9 @@ async function checkOfflineHeading(page: Page) {
 
   const fonts = await page.evaluate(async () => {
     const h1 = document.querySelector('h1')!
-    const faces = await document.fonts.load(`700 ${getComputedStyle(h1).fontSize} "LXGW WenKai TC"`, h1.textContent!)
+    const faces = await document.fonts.load(`700 ${getComputedStyle(h1).fontSize} "Noto Sans TC"`, h1.textContent!)
     await document.fonts.ready
-    return { faces: faces.map((f) => f.status), errors: [...document.fonts].filter((f) => f.family === 'LXGW WenKai TC' && f.status === 'error').length }
+    return { faces: faces.map((f) => f.status), errors: [...document.fonts].filter((f) => f.family === 'Noto Sans TC' && f.status === 'error').length }
   })
 
   await context.setOffline(false)
@@ -172,7 +172,7 @@ export default mergeConfig(base, {
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
 }
 
 async function serve() {
@@ -230,7 +230,7 @@ test('an open app and a relaunched app both move to a new build without a stale 
       await p.goto(app)
       await p.evaluate(async () => (await navigator.serviceWorker.ready).scope)
       await p.reload()
-      await expect(p.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+      await expect(p.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
       await expect(p.locator('meta[name=build-mark]')).toHaveCount(0)
     }
 
@@ -253,7 +253,7 @@ test('an open app and a relaunched app both move to a new build without a stale 
     const relaunched = await context.newPage()
     await relaunched.goto(app)
     await expect(relaunched.locator('meta[name=build-mark]')).toHaveCount(1)
-    await expect(relaunched.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+    await expect(relaunched.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
 
     for (const [hash, heading] of [['#/new', '新的回憶'], ['#/settings', '設定']] as const) {
       await relaunched.goto(app + hash)
@@ -262,7 +262,7 @@ test('an open app and a relaunched app both move to a new build without a stale 
 
     const stale = await closed.newPage()
     await stale.goto(app)
-    await expect(stale.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+    await expect(stale.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
     await expect.poll(() => updated(stale), { timeout: 30_000 }).toBe(true)
     await settingsAfterUpdate(stale)
   } finally {

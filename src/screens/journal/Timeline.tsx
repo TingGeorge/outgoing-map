@@ -6,8 +6,6 @@ import { POI_KIND, photoAlt } from './text'
 import { release } from './urls'
 import s from './journal.module.css'
 
-const TILTS = [-1.2, 1, -0.6, 1.4, -1.6, 0.6]
-
 const COUNT = ['', '一', '兩', '三', '四', '五', '六', '七', '八', '九', '十']
 
 interface Props {
@@ -31,14 +29,12 @@ export const Timeline = memo(function Timeline({ items, notes, loop, onOpen }: P
   const dayCount = timed.length ? Math.max(...timed) - firstDay + 1 : 1
   const multiDay = dayCount > 1
 
-  let photoIndex = 0
   const row = (item: TimelineItem) => (
     <Row
       key={keyOf(item)}
       item={item}
       note={item.kind === 'photo' ? notes.get(item.photo.id) : undefined}
       loop={loop}
-      tilt={TILTS[photoIndex++ % TILTS.length]!}
       onOpen={onOpen}
     />
   )
@@ -95,19 +91,19 @@ function keyOf(item: TimelineItem) {
   return item.kind
 }
 
-function Row({ item, note, loop, tilt, onOpen }: { item: TimelineItem; note?: string; loop: boolean; tilt: number; onOpen: (id: string) => void }) {
+function Row({ item, note, loop, onOpen }: { item: TimelineItem; note?: string; loop: boolean; onOpen: (id: string) => void }) {
   return (
     <li className={s.row}>
       <span className={s.time}>{item.time === null ? '' : <time dateTime={new Date(item.time).toISOString()}>{formatTime(item.time)}</time>}</span>
       <div className={s.rowBody}>
-        <Body item={item} note={note} loop={loop} tilt={tilt} onOpen={onOpen} />
+        <Body item={item} note={note} loop={loop} onOpen={onOpen} />
       </div>
     </li>
   )
 }
 
-function Body({ item, note, loop, tilt, onOpen }: { item: TimelineItem; note?: string; loop: boolean; tilt: number; onOpen: (id: string) => void }) {
-  if (item.kind === 'photo') return <PhotoCard photo={item.photo} note={note} tilt={tilt} onOpen={onOpen} />
+function Body({ item, note, loop, onOpen }: { item: TimelineItem; note?: string; loop: boolean; onOpen: (id: string) => void }) {
+  if (item.kind === 'photo') return <PhotoCard photo={item.photo} note={note} onOpen={onOpen} />
 
   if (item.kind === 'poi') {
     const { poi } = item.hit
@@ -134,13 +130,13 @@ function Body({ item, note, loop, tilt, onOpen }: { item: TimelineItem; note?: s
   )
 }
 
-function PhotoCard({ photo, note, tilt, onOpen }: { photo: Photo; note?: string; tilt: number; onOpen: (id: string) => void }) {
+function PhotoCard({ photo, note, onOpen }: { photo: Photo; note?: string; onOpen: (id: string) => void }) {
   const alt = photoAlt(photo)
   const missing = [photo.takenAt === null && '拍攝時間不詳', !photo.gps && !note && (photo.placement.source === 'track' ? '依時間推估位置' : '缺少地點資訊'), note].filter(Boolean).join('・')
 
   return (
     <div className={s.photoCard}>
-      <Polaroid alt={alt} tilt={tilt} caption={photo.caption.trim() || undefined} meta={missing || undefined}>
+      <Polaroid alt={alt} caption={photo.caption.trim() || undefined} meta={missing || undefined}>
         <LazyThumb photo={photo} alt={alt} />
       </Polaroid>
       <button type="button" className={s.photoHit} aria-label={`打開照片：${alt}`} onClick={() => onOpen(photo.id)} />

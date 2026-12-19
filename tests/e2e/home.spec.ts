@@ -18,7 +18,7 @@ async function noHorizontalScroll(page: Page) {
 test('first run: explains the three steps and offers the main button', async ({ page }) => {
   await page.goto('./#/')
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('想回味哪一座山？')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('登山回憶')
   await expect(page.getByRole('heading', { name: '把走過的山，變成一篇日誌' })).toBeVisible()
   await expect(page.getByText('爬山時，用自己的登山 App 記錄路線')).toBeVisible()
   await expect(page.getByText('把 GPX 檔和照片匯入這裡')).toBeVisible()
@@ -68,7 +68,7 @@ test('a trip without photos or route shows a drawn cover and no zero chips', asy
   await expect(card.locator('img')).toHaveCount(0)
 })
 
-test('earlier trips are polaroids, all reachable', async ({ page }) => {
+test('all trips are reachable from the photo grid', async ({ page }) => {
   await page.goto('./#/')
   await page.evaluate(async (path) => {
     const { createTrip } = await import(path)
@@ -76,7 +76,7 @@ test('earlier trips are polaroids, all reachable', async ({ page }) => {
   }, STORAGE)
   await page.reload()
 
-  await expect(page.getByRole('heading', { name: '更早的回憶' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '我的行程' })).toBeVisible()
   for (const title of ['甲山', '乙山', '丙山', '丁山', '戊山']) {
     await expect(page.getByRole('link', { name: new RegExp(title) })).toHaveCount(1)
   }
@@ -119,20 +119,20 @@ test('long titles: clamped to two lines, nothing overflows at 320', async ({ pag
   await page.setViewportSize({ width: 320, height: 568 })
   await seed(page, ['a'.repeat(79), '🏔️⛰️🌄🥾'.repeat(9), 'Hehuan North Peak and Shimen Mountain traverse with sunrise over sea of clouds', LONG])
 
-  await expect(page.getByRole('heading', { name: '更早的回憶' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '我的行程' })).toBeVisible()
   await noHorizontalScroll(page)
 
   const title = page.locator('a h2').first()
   const lines = await title.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))
   expect(lines).toBeLessThanOrEqual(2)
 
-  for (const caption of await page.locator('figcaption span:first-child').all()) {
+  for (const caption of await page.locator('article h2').all()) {
     const box = await caption.boundingBox()
     expect(box!.height).toBeLessThan(120)
   }
 })
 
-test('at 320 the greeting is two lines and the featured card chips stay whole', async ({ page }) => {
+test('at 320 the brand stays on one line and distance labels stay whole', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.goto('./#/new')
   await page.locator('input[type=file]').nth(0).setInputFiles('tests/fixtures/hehuan-north.gpx')
@@ -142,7 +142,7 @@ test('at 320 the greeting is two lines and the featured card chips stay whole', 
 
   const heading = page.getByRole('heading', { level: 1 })
   const lines = await heading.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))
-  expect(lines).toBe(2)
+  expect(lines).toBe(1)
 
   for (const chip of await page.getByRole('link', { name: /公里/ }).locator('span:has-text("公")').all()) {
     expect((await chip.boundingBox())!.height).toBeLessThan(36)
@@ -163,7 +163,7 @@ test('keyboard only: settings, the card and the new button are reachable with a 
 
   const order: string[] = []
 
-  while (!order.some((name) => name.includes('新的回憶')) && order.length < 5) {
+  while (order.length < 5) {
     await tab()
     order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim().slice(0, 4) || ''))
     const ring = await focusedRing()
@@ -171,8 +171,9 @@ test('keyboard only: settings, the card and the new button are reachable with a 
     expect(ring.width).toBeGreaterThanOrEqual(2)
   }
 
-  expect(order[0]).toBe('設定')
-  expect(order[1]).toMatch(/甲山|最近一趟/)
+  expect(order).toContain('設定')
+  expect(order.some(name => name.includes('甲山'))).toBe(true)
+  expect(order).toContain('搜尋行程')
   expect(order.some((name) => name.includes('新的回憶'))).toBe(true)
 })
 
@@ -193,25 +194,42 @@ test('a half-made trip (no track, no photos, dangling cover) still renders as a 
   expect(errors).toEqual([])
 })
 
-test('short landscape: the new-trip button is in the flow and the header art is capped', async ({ page }) => {
+test('short landscape: the new-trip action stays in the header and scrolls with it', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 })
   await seed(page, ['甲山'])
 
   const art = await page.locator('svg').first().boundingBox()
   expect(art!.height).toBeLessThanOrEqual(200)
-  expect(await page.locator('main + div').evaluate((el) => getComputedStyle(el).position)).toBe('static')
+  await expect(page.locator('header').getByRole('link', { name: '新的回憶' })).toBeVisible()
+  expect(await page.locator('header').evaluate(el => getComputedStyle(el).position)).toBe('static')
   await noHorizontalScroll(page)
 })
 
 for (const zoom of [150, 200]) {
-  test(`${zoom}% text: home stays inside the screen and the sticky bar stays small`, async ({ page }) => {
+  test(`${zoom}% text: home stays inside the screen and the header stays compact`, async ({ page }) => {
     await seed(page, ['合歡北峰', LONG, '乙山'])
     await page.addStyleTag({ content: `html{font-size:${zoom}%}` })
 
     await expect(page.getByRole('link', { name: '新的回憶' })).toBeVisible()
     await noHorizontalScroll(page)
 
-    const bar = await page.locator('main + div').boundingBox()
+    const bar = await page.locator('header').boundingBox()
     expect(bar!.height).toBeLessThan(page.viewportSize()!.height * 0.25)
   })
 }
+
+test('search filters titles, clears empty results and does not discard trips', async ({ page }) => {
+  await seed(page, ['松林步道', '松林山', '湖畔山'])
+  const search = page.getByRole('searchbox', { name: '搜尋行程' })
+  await search.fill('松林')
+  await expect(page.getByRole('article')).toHaveCount(2)
+
+  await search.fill('沒有這座山')
+  await page.getByRole('button', { name: '清除搜尋' }).click()
+  await expect(page.getByRole('article')).toHaveCount(3)
+
+  const names = page.locator('article h2')
+  const original = await names.allTextContents()
+  await page.getByLabel('行程排序').selectOption('oldest')
+  await expect(names).toHaveText(original.reverse())
+})

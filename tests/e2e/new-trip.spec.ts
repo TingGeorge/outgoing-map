@@ -369,7 +369,7 @@ test('reload while photos are processing leaves either nothing or a card that re
   errors.length = 0
 
   await page.goto('./#/')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('想回味哪一座山？')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('登山回憶')
   const text = await page.locator('main').innerText()
   expect(text).not.toMatch(/NaN|undefined|null/)
   expect(errors).toEqual([])

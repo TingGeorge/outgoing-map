@@ -58,7 +58,7 @@
   margin: 0 6px 6px 0;
   padding: 0 8px;
   border-radius: 10px;
-  background: rgba(251, 251, 244, 0.9);
+  background: rgba(255, 255, 255, 0.9);
   color: var(--color-ink);
   font-family: var(--font-body);
   font-size: 11px;
@@ -102,6 +102,12 @@
 .controls > *,
 .controlsEnd > * {
   pointer-events: auto;
+}
+
+.controlsEnd a {
+  background: var(--color-action);
+  color: var(--color-ink);
+  border-radius: var(--radius-sm);
 }
 
 .controlsEnd {
@@ -259,7 +265,7 @@
   align-items: center;
   padding: 1px 7px;
   border-radius: 8px;
-  background: rgba(251, 251, 244, 0.88);
+  background: rgba(255, 255, 255, 0.88);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -312,6 +318,7 @@
   flex-direction: column;
   gap: 22px;
   margin-top: -30px;
+  box-shadow: 0 -4px 16px #0b221614;
   padding: 26px calc(var(--gutter) + var(--safe-right)) calc(var(--space-8) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-bg);
@@ -329,6 +336,7 @@
 }
 
 .date {
+  order: 1;
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--color-ink-muted);
@@ -346,7 +354,8 @@
   min-width: 0;
   font-family: var(--font-hand);
   font-weight: 700;
-  font-size: 32px;
+  font-size: 30px;
+  letter-spacing: -.025em;
   line-height: 1.3;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -357,6 +366,7 @@
 }
 
 .mapStatus {
+  order: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -400,9 +410,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 16px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-card);
+  padding: 16px 0;
+  border-block: 1px solid var(--color-moss-strong);
 }
 
 .profileHead {
@@ -414,8 +423,9 @@
 }
 
 .profileHead h2 {
-  font-size: inherit;
-  font-weight: 500;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: 700;
 }
 
 .chartWrap {
@@ -512,6 +522,10 @@
 .placeMeta {
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
+}
+
+.photoCard figure {
+  padding: 0;
 }
 
 .photoCard {

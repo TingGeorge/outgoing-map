@@ -1,39 +1,13 @@
+import { ArrowUpDown, MountainSnow, Play, Plus, Search, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { InstallHint, requestPersistentStorage } from '../../pwa'
-import { href } from '../../router'
+import { href, navigate } from '../../router'
 import { getPhotoUrl, listTrips } from '../../storage'
 import type { Trip } from '../../types'
-import {
-  Button,
-  Card,
-  Chip,
-  IconButton,
-  Notice,
-  PlusIcon,
-  Polaroid,
-  Ridge,
-  Screen,
-  SectionTitle,
-  SettingsIcon,
-  Spinner,
-  formatDate,
-  formatDateRange,
-  formatKm,
-  formatMetres,
-  formatTime,
-} from '../../ui'
+import { Button, IconButton, Notice, Screen, Spinner, formatDate, formatDateRange, formatKm, formatMetres } from '../../ui'
 import s from './home.module.css'
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; trips: Trip[] }
-
-function greeting(now: number): string {
-  const hour = Number(formatTime(now).slice(0, 2))
-
-  if (hour >= 5 && hour < 11) return '早安，'
-  if (hour >= 11 && hour < 17) return '午安，'
-  if (hour >= 17 && hour < 22) return '晚上好，'
-  return '夜深了，'
-}
 
 function tripDate(trip: Trip): string {
   if (trip.startAt === null) return `建立於 ${formatDate(trip.createdAt, true)}`
@@ -95,54 +69,100 @@ function Scene({ seed }: { seed: string }) {
   )
 }
 
-function Cover({ trip, url }: { trip: Trip; url: string | undefined }) {
-  return url ? <img className={s.coverImage} src={url} alt={`${trip.title}的封面照片`} /> : <Scene seed={trip.id} />
-}
-
-function FeaturedTrip({ trip }: { trip: Trip }) {
-  const url = useCover(trip, 'full')
+function TripCover({ trip, first }: { trip: Trip; first: boolean }) {
+  const url = useCover(trip, first ? 'full' : 'thumb')
   const stats = trip.stats
+  const playable = stats && stats.distanceM >= 1
 
   return (
-    <Card href={href({ name: 'trip', id: trip.id })} radius="lg" elevated className={s.recent}>
-      <div className={s.cover}>
-        <Cover trip={trip} url={url} />
-        <span className={s.badge}>
-          <Chip tone="paper">最近一趟</Chip>
-        </span>
-      </div>
-      <div className={s.recentBody}>
-        <div className={s.recentTitleRow}>
-          <h2 className={s.recentTitle}>{trip.title}</h2>
-          <span className={s.muted}>{tripDate(trip)}</span>
+    <article className={s.trip}>
+      <a className={s.tripLink} href={href({ name: 'trip', id: trip.id })}>
+        <div className={s.cover}>
+          {url ? (
+            <img
+              src={url}
+              alt={`${trip.title}的封面照片`}
+              loading={first ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          ) : <Scene seed={trip.id} />}
         </div>
-        <div className={s.chips}>
-          {stats && stats.distanceM > 0 && <Chip>{formatKm(stats.distanceM)} 公里</Chip>}
-          {stats && stats.ascentM > 0 && <Chip>爬升 {formatMetres(stats.ascentM)} 公尺</Chip>}
-          {trip.photoCount > 0 && <Chip tone="sun">{trip.photoCount} 張照片</Chip>}
+        <div className={s.details}>
+          <h2>{trip.title}</h2>
+          <p className={s.date}>{tripDate(trip)}</p>
+          <p className={s.facts}>
+            {stats && stats.distanceM > 0 && <span>{formatKm(stats.distanceM)} 公里</span>}
+            {stats && stats.ascentM > 0 && <span>爬升 {formatMetres(stats.ascentM)} 公尺</span>}
+            {trip.photoCount > 0 && <span>{trip.photoCount} 張照片</span>}
+          </p>
         </div>
-      </div>
-    </Card>
+      </a>
+      {playable && (
+        <button
+          type="button"
+          className={s.quickPlay}
+          aria-label={`立體播放：${trip.title}`}
+          onClick={() => navigate({ name: 'fly', id: trip.id })}
+        >
+          <Play size={18} fill="currentColor" aria-hidden="true" />
+        </button>
+      )}
+    </article>
   )
 }
 
-function EarlierTrip({ trip, index }: { trip: Trip; index: number }) {
-  const url = useCover(trip, 'thumb')
+function Collection({ trips }: { trips: Trip[] }) {
+  const [query, setQuery] = useState('')
+  const [order, setOrder] = useState('newest')
+  const needle = query.trim().toLocaleLowerCase()
+  const matches = trips.filter(trip =>
+    !needle || trip.title.toLocaleLowerCase().includes(needle) || tripDate(trip).includes(needle),
+  )
+
+  if (order === 'oldest') {
+    matches.reverse()
+  } else if (order === 'distance') {
+    matches.sort((a, b) => (b.stats?.distanceM ?? 0) - (a.stats?.distanceM ?? 0))
+  } else if (order === 'climb') {
+    matches.sort((a, b) => (b.stats?.ascentM ?? 0) - (a.stats?.ascentM ?? 0))
+  }
 
   return (
-    <a className={s.polaroidLink} href={href({ name: 'trip', id: trip.id })}>
-      <Polaroid
-        alt={trip.title}
-        size="sm"
-        tilt={index % 2 === 0 ? -2.5 : 2}
-        caption={trip.title}
-        meta={tripDate(trip)}
-      >
-        <div className={s.thumb}>
-          {url ? <img src={url} alt={`${trip.title}的封面照片`} loading="lazy" decoding="async" /> : <Scene seed={trip.id} />}
+    <>
+      <div className={s.tools}>
+        <label className={s.search}>
+          <Search size={20} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="搜尋行程"
+            placeholder="搜尋山名或日期"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+        </label>
+        <label className={s.sort}>
+          <ArrowUpDown size={18} aria-hidden="true" />
+          <span>{{ newest: '最新', oldest: '最早', distance: '距離', climb: '爬升' }[order]}</span>
+          <select aria-label="行程排序" value={order} onChange={event => setOrder(event.target.value)}>
+            <option value="newest">最新優先</option>
+            <option value="oldest">最早優先</option>
+            <option value="distance">距離最長</option>
+            <option value="climb">爬升最多</option>
+          </select>
+        </label>
+      </div>
+
+      {matches.length > 0 ? (
+        <section className={s.grid} aria-label="我的行程">
+          {matches.map((trip, i) => <TripCover trip={trip} first={i === 0} key={trip.id} />)}
+        </section>
+      ) : (
+        <div className={s.noMatch} role="status">
+          <p>沒有符合的行程</p>
+          <Button variant="ghost" onClick={() => setQuery('')}>清除搜尋</Button>
         </div>
-      </Polaroid>
-    </a>
+      )}
+    </>
   )
 }
 
@@ -173,9 +193,7 @@ function FirstRun() {
           <span>照片會依拍攝時間放到路線上，得到一篇日誌。</span>
         </li>
       </ol>
-      <div className={s.scene}>
-        <Ridge variant="banner" />
-      </div>
+      <img className={s.scene} src="./ridgeline.jpg" alt="" />
     </section>
   )
 }
@@ -191,19 +209,14 @@ function Skeleton() {
 export function HomeScreen() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [now, setNow] = useState(Date.now)
 
   useEffect(() => {
-    const tick = () => setNow(Date.now())
     const refresh = () => {
       if (document.visibilityState !== 'visible') return
-      tick()
       setAttempt(n => n + 1)
     }
-    const timer = window.setInterval(tick, 60_000)
     document.addEventListener('visibilitychange', refresh)
     return () => {
-      clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
@@ -237,35 +250,19 @@ export function HomeScreen() {
   }
 
   return (
-    <Screen
-      wide="page"
-      bottom={
-        <span className={s.fab}>
-          <Button href={href({ name: 'new' })} icon={<PlusIcon size={20} />}>
-            新的回憶
-          </Button>
-        </span>
-      }
-    >
-      <Ridge />
-
+    <Screen wide="page" className={s.page}>
       <header className={s.header}>
-        <div className={s.titles}>
-          <div className={s.date}>{formatDate(now)}</div>
-          <h1 className={s.title}>
-            {greeting(now)}
-            <br />
-            想回味哪一座山？
-          </h1>
-        </div>
+        <h1 className={s.title}>
+          <MountainSnow size={31} aria-hidden="true" />
+          登山回憶
+        </h1>
         <div className={s.headerActions}>
-          <span className={s.headerNew}>
-            <Button href={href({ name: 'new' })} icon={<PlusIcon size={20} />}>
-              新的回憶
-            </Button>
-          </span>
+          <a href={href({ name: 'new' })} className={s.create} aria-label="新的回憶">
+            <Plus size={21} aria-hidden="true" />
+            <span>新的回憶</span>
+          </a>
           <IconButton label="設定" href={href({ name: 'settings' })}>
-            <SettingsIcon />
+            <Settings size={22} aria-hidden="true" />
           </IconButton>
         </div>
       </header>
@@ -288,22 +285,7 @@ export function HomeScreen() {
 
       {load.status === 'ready' && load.trips.length === 0 && <FirstRun />}
 
-      {load.status === 'ready' && load.trips.length > 0 && (
-        <>
-          <FeaturedTrip trip={load.trips[0]!} />
-
-          {load.trips.length > 1 && (
-            <section className={s.earlier}>
-              <SectionTitle>更早的回憶</SectionTitle>
-              <div className={s.polaroids}>
-                {load.trips.slice(1).map((trip, i) => (
-                  <EarlierTrip key={trip.id} trip={trip} index={i} />
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+      {load.status === 'ready' && load.trips.length > 0 && <Collection trips={load.trips} />}
 
       <InstallHint />
     </Screen>

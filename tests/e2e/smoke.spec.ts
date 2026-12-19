@@ -27,7 +27,7 @@ test.describe('with a stored key', () => {
 
   test('every route renders its screen, survives a reload, and an unknown route goes home', async ({ page }) => {
     await page.goto('./#/')
-    await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
     const id = await seedTrip(page)
 
     for (const [hash, heading] of [
@@ -69,7 +69,7 @@ test.describe('with a stored key', () => {
     await expect(page).toHaveURL(/#\/settings$/)
     await page.goBack()
     await expect(page).toHaveURL(/#\/$/)
-    await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
   })
 
   test('from a deep link, the in-app back buttons land on the parent screen', async ({ page }) => {
@@ -102,7 +102,7 @@ test.describe('with a stored key', () => {
 
       await page.goto(`./${bad}`)
       await expect(page).toHaveURL(/#\/$/)
-      await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
       expect(problems).toEqual([])
       await page.close()
     }
@@ -131,7 +131,7 @@ test.describe('with a stored key', () => {
 
     await page.getByRole('button', { name: '離開' }).click()
     await expect(page).toHaveURL(/#\/$/)
-    await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
   })
 
   test('on #/new while saving, quick Backs stay on the screen and the save finishes', async ({ page }) => {
@@ -168,7 +168,7 @@ test.describe('with a stored key', () => {
 
     test('reloads once to the intended route and lands on the screen', async ({ page }) => {
       await page.goto('./#/')
-      await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
 
       let hits = 0
       await page.route(CHUNK, (route) => (hits++ === 0 ? route.abort() : route.continue()))
@@ -181,7 +181,7 @@ test.describe('with a stored key', () => {
 
     test('reloads exactly once when the chunk keeps failing, then shows the error screen', async ({ page }) => {
       await page.goto('./#/')
-      await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
 
       let loads = 0
       page.on('load', () => loads++)
@@ -198,7 +198,7 @@ test.describe('with a stored key', () => {
 
     test('does not reload while offline and says so', async ({ page }) => {
       await page.goto('./#/')
-      await expect(page.getByRole('heading', { level: 1, name: /想回味哪一座山/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /登山回憶/ })).toBeVisible()
 
       let loads = 0
       page.on('load', () => loads++)

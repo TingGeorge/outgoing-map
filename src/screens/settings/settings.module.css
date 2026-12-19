@@ -13,6 +13,10 @@
   line-height: 1.35;
 }
 
+.section > div {
+  box-shadow: var(--shadow-card);
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -28,7 +32,7 @@
 
 .text {
   font-size: var(--text-md);
-  line-height: 1.8;
+  line-height: 1.65;
   color: var(--color-ink-body);
 }
 
@@ -44,7 +48,7 @@
   letter-spacing: 0.08em;
   padding: var(--space-3) clamp(var(--space-3), 4vw, var(--space-4));
   border-radius: var(--radius-sm);
-  background: var(--color-white);
+  background: var(--color-moss);
   overflow-wrap: anywhere;
 }
 

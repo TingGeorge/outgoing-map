@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getKey, setKey, validateKey } from '../../key'
 import { navigate } from '../../router'
 import type { KeyCheck } from '../../types'
-import { AlertIcon, BackIcon, Button, CheckIcon, ExternalIcon, IconButton, LockIcon, Ridge, Screen, TextField, toast } from '../../ui'
+import { AlertIcon, BackIcon, Button, CheckIcon, ExternalIcon, IconButton, LockIcon, Screen, TextField, toast } from '../../ui'
 import s from './welcome.module.css'
 
 const SIGN_UP_URL = 'https://manage.thunderforest.com/users/sign_up?price=hobby-project'
@@ -228,7 +228,7 @@ export function WelcomeScreen() {
         }
       >
         {progress}
-        <Ridge variant="banner" />
+        <img src="./ridgeline.jpg" alt="" className={s.scenery} />
         <div className={s.titles}>
           <h1 className={s.title} ref={heading} tabIndex={-1}>
             地圖要用一把
@@ -362,7 +362,7 @@ export function WelcomeScreen() {
       }
     >
       {progress}
-      <Ridge variant="banner" />
+      <img src="./ridgeline.jpg" alt="" className={s.scenery} />
       <div className={s.titles}>
         <h1 className={s.title} ref={heading} tabIndex={-1}>
           都準備好了
