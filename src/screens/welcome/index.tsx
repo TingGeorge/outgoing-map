@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getKey, setKey, validateKey } from '../../key'
 import { navigate } from '../../router'
 import type { KeyCheck } from '../../types'
-import { AlertIcon, BackIcon, Button, CheckIcon, ExternalIcon, IconButton, LockIcon, Ridge, Screen, TextField } from '../../ui'
+import { AlertIcon, BackIcon, Button, CheckIcon, ExternalIcon, IconButton, LockIcon, Ridge, Screen, TextField, toast } from '../../ui'
 import s from './welcome.module.css'
 
 const SIGN_UP_URL = 'https://manage.thunderforest.com/users/sign_up?price=hobby-project'
@@ -188,7 +188,11 @@ export function WelcomeScreen() {
 
   const finish = () => {
     if (check !== 'valid') return
-    setKey(value)
+    try {
+      setKey(value)
+    } catch {
+      return toast('無法儲存地圖鑰匙，請確認瀏覽器允許本站儲存資料。', { tone: 'error' })
+    }
     saveStep(null)
     setStep(4)
   }

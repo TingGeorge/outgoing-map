@@ -451,3 +451,21 @@ describe('scale', () => {
     expect(elevationProfile(route)!.samples.length).toBeLessThanOrEqual(201)
   })
 })
+
+test('finishes on the last observation when the end mileage is repeated', () => {
+  const route = buildRoute([tp(121, 0, t0), tp(121.001, 20, t0 + MIN), tp(121.001, 22, t0 + 4 * MIN)], [])
+  expect(sampleAtDistance(route, route.totalDistanceM)).toMatchObject({ time: t0 + 4 * MIN, ele: 22 })
+})
+
+test('long outages in a dense GPS log do not fabricate distance, climb or time-based locations', () => {
+  const points = Array.from({ length: 40 }, (_, i) => tp(121 + i * 0.00005, 50, t0 + i * 5000))
+  const start = points.at(-1)!
+  const end = tp(start.lon + 0.015, 350, t0 + 80 * MIN)
+  const route = buildRoute([...points, end, tp(end.lon + 0.001, 350, end.time! + 2 * MIN)], [])
+  expect(route.totalDistanceM).toBeLessThan(310)
+  expect(routeStats(route).ascentM).toBe(0)
+  expect(sampleAtTime(route, t0 + 45 * MIN)).toBeNull()
+  expect(routeStats(route).durationMs).toBe(82 * MIN)
+  expect(isRouteGap(route.points[39]!, route.points[40]!)).toBe(true)
+  expect(buildRoute([start, end], []).totalDistanceM).toBeGreaterThan(1400)
+})

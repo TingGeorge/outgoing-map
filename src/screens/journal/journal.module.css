@@ -94,12 +94,20 @@
   bottom: calc(var(--overlap) + 14px);
 }
 
-.mapProblem {
+.fitPhotos {
   position: absolute;
-  z-index: 3;
-  inset: auto calc(16px + var(--safe-right)) calc(var(--overlap) + 16px) calc(16px + var(--safe-left));
+  top: calc(max(var(--safe-top), 12px) + 66px);
+  left: calc(16px + var(--safe-left));
+  z-index: 2;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: var(--color-paper, #fffdf7);
   border-radius: var(--radius-sm);
+  border: 0;
   box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  cursor: pointer;
 }
 
 .noRoute {
@@ -319,6 +327,39 @@
   overflow: hidden;
 }
 
+.mapStatus {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  margin: -6px 0 -12px;
+  gap: 6px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.mapStatus a,
+.mapStatus button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.routeNote {
+  margin-top: -10px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
 .stats {
   display: grid;
   grid-auto-flow: column;
@@ -405,7 +446,8 @@
 
 .time {
   flex: none;
-  width: 46px;
+  width: max(46px, 3em);
+  white-space: nowrap;
   padding-top: 10px;
   font-size: var(--text-sm);
   font-weight: 700;
@@ -463,11 +505,14 @@
 }
 
 .thumb {
+  position: relative;
   width: 100%;
   background: var(--color-moss);
 }
 
 .thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;

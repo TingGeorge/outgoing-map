@@ -29,10 +29,10 @@ describe('videoSize', () => {
 })
 
 describe('videoBitrate', () => {
-  it('stays between 2.5 and 6 Mbps', () => {
+  it('stays between 2.5 and 12 Mbps', () => {
     expect(videoBitrate(320, 240)).toBe(2_500_000)
-    expect(videoBitrate(1920, 1080)).toBeLessThanOrEqual(6_000_000)
-    expect(videoBitrate(1920, 1080)).toBeGreaterThan(2_500_000)
+    expect(videoBitrate(1920, 1080)).toBeLessThanOrEqual(12_000_000)
+    expect(videoBitrate(1920, 1080)).toBeGreaterThan(10_000_000)
   })
 })
 

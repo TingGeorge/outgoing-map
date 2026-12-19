@@ -36,7 +36,7 @@ export function distanceM(a: LatLon, b: LatLon): number {
 }
 
 export function isRouteGap(a: TrackPoint, b: TrackPoint, meters?: number): boolean {
-  if ((a.segment ?? 0) !== (b.segment ?? 0)) return true
+  if ((a.segment ?? 0) !== (b.segment ?? 0) || ('breakBefore' in b && b.breakBefore)) return true
   if ('distanceM' in a && 'distanceM' in b) return a.distanceM === b.distanceM && (a.lat !== b.lat || a.lon !== b.lon)
 
   meters ??= distanceM(a, b)
@@ -128,10 +128,28 @@ function toRoute(source: RouteSource, track: TrackPoint[]): Route {
     kept.push(p)
   }
 
+  // Infer missing fixes only in densely logged GPX. Sparse waypoints and photo routes
+  // routinely span hours between adjacent points, so elapsed time alone isn't enough.
+  if (source === 'gpx' && kept.length > 30) {
+    let frequent = 0
+    const outages: number[] = []
+    for (let i = 1; i < kept.length; i++) {
+      const a = kept[i - 1]!.time
+      const b = kept[i]!.time
+      if (a === null || b === null) continue
+      if (b > a && b - a <= 60_000) frequent++
+      if (b - a >= 30 * 60_000) outages.push(i)
+    }
+    if (frequent >= (kept.length - 1) * 0.8) {
+      for (const i of outages) gapAt.add(i)
+    }
+  }
+
   let total = 0
 
   const points: RoutePoint[] = kept.map((p, i) => {
-    if (i > 0 && !gapAt.has(i) && (kept[i - 1]!.segment ?? 0) === (p.segment ?? 0)) total += distanceM(kept[i - 1]!, p)
+    if (gapAt.has(i)) return { ...p, breakBefore: true, distanceM: total }
+    if (i > 0 && (kept[i - 1]!.segment ?? 0) === (p.segment ?? 0)) total += distanceM(kept[i - 1]!, p)
     return { ...p, distanceM: total }
   })
 
@@ -235,6 +253,11 @@ export function sampleAtDistance(route: Route, distanceM: number): RouteSample |
   if (points.length === 0) return null
 
   const target = Math.min(Math.max(distanceM, 0), route.totalDistanceM)
+  // Stops and gaps can give several vertices the final mileage. Finish on the actual last fix.
+  if (target === route.totalDistanceM && target > 0) {
+    const last = points.at(-1)!
+    return { ...between(last, last, 0), time: route.endAt, distanceM: target }
+  }
   const i = Math.min(Math.max(lowerBound(points.length, (k) => points[k]!.distanceM >= target), 1), points.length - 1)
   const a = points[Math.max(i - 1, 0)]!
   const b = points[i]!
@@ -373,10 +396,13 @@ function measuredSections(route: Route): MeasuredSection[] {
 
 export function profileElevationAt(route: Route, distanceM: number): number | null {
   const sections = measuredSections(route)
-  const section = sections[lowerBound(sections.length, i => sections[i]!.endM >= distanceM)]
+  const section = distanceM === route.totalDistanceM && distanceM > 0
+    ? sections.at(-1)
+    : sections[lowerBound(sections.length, i => sections[i]!.endM >= distanceM)]
   if (!section) return null
 
   const points = section.points
+  if (distanceM === route.totalDistanceM && points.at(-1)?.distanceM === distanceM) return points.at(-1)!.ele
   const i = lowerBound(points.length, k => points[k]!.distanceM >= distanceM)
   const b = points[i]
   if (b?.distanceM === distanceM) return b.ele
@@ -424,7 +450,7 @@ export function elevationProfile(route: Route, samples = 200): ElevationProfile 
         out.push({ distanceM: d, ele: lerp(a.ele, b.ele, k) })
       }
     }
-    if (from > 0) out[from]!.breakBefore = true
+    if (from > 0) out[from] = { ...out[from]!, breakBefore: true }
   }
   return { samples: out, totalDistanceM: route.totalDistanceM, minEleM, maxEleM: summit.ele }
 }

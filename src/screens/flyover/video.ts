@@ -1,3 +1,5 @@
+import { fileDate } from '../../ui/format'
+import { VIDEO_LONG, VIDEO_SHORT } from './flight'
 import { INTRO_MS, OUTRO_MS, type CaptureView, type Flight } from './engine'
 
 export interface VideoFormat {
@@ -27,10 +29,8 @@ export function videoFormat(): VideoFormat | null {
 }
 
 export const FPS = 30
-const MAX_LONG = 1920
-const MAX_SHORT = 1080
 
-export function videoSize(width: number, height: number, maxLong = MAX_LONG, maxShort = MAX_SHORT): { width: number; height: number } {
+export function videoSize(width: number, height: number, maxLong = VIDEO_LONG, maxShort = VIDEO_SHORT): { width: number; height: number } {
   const w = Math.max(width, 2)
   const h = Math.max(height, 2)
   const long = Math.max(w, h)
@@ -42,14 +42,12 @@ export function videoSize(width: number, height: number, maxLong = MAX_LONG, max
 }
 
 export function videoBitrate(width: number, height: number): number {
-  return Math.round(Math.min(6_000_000, Math.max(2_500_000, width * height * FPS * 0.08)))
+  return Math.round(Math.min(12_000_000, Math.max(2_500_000, width * height * FPS * 0.18)))
 }
-
-const fileDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 export function videoFileName(title: string, at: number, ext: VideoFormat['ext']): string {
   const name = title.length > 80 ? title.slice(0, 80) : title
-  return `${name}-${fileDate.format(at)}-立體播放.${ext}`.replace(/[/\\:*?"<>|]/g, '-')
+  return `${name}-${fileDate(at)}-立體播放.${ext}`.replace(/[/\\:*?"<>|]/g, '-')
 }
 
 export const INTRO_S = INTRO_MS / 1000
@@ -113,7 +111,9 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
   const body = style.getPropertyValue('--font-body').trim() || 'sans-serif'
 
   let recorder: MediaRecorder | null = null
+  let stream: MediaStream | undefined
   let sized = false
+  let overlayScale = 0
   let finished = false
   let delivering = false
   let settledAt = 0
@@ -134,6 +134,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     try {
       if (recorder && recorder.state !== 'inactive') recorder.stop()
     } catch {}
+    stream?.getTracks().forEach((track) => track.stop())
   }
 
   const fail = () => {
@@ -169,7 +170,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
 
   const evict = (keepFrom: number) => {
     for (const [i, p] of pics) {
-      if (i >= keepFrom - 1) continue
+      if (i >= keepFrom) continue
       if (p.img) URL.revokeObjectURL(p.img.src)
       pics.delete(i)
     }
@@ -179,8 +180,10 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     out.width = w
     out.height = h
 
+    ctx.imageSmoothingQuality = 'high'
     try {
-      const r = new MediaRecorder(out.captureStream(FPS), { mimeType: format.mime, videoBitsPerSecond: videoBitrate(w, h) })
+      stream = out.captureStream(FPS)
+      const r = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: videoBitrate(w, h) })
       r.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
       r.onerror = fail
       r.onstop = () => {
@@ -227,7 +230,8 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const H = out.height
     const vw = Math.max(view.width, 1)
     const vh = Math.max(view.height, 1)
-    const k = Math.min(W / vw, H / vh)
+    // Keep labels and photos at their original size if the screen rotates during capture.
+    const k = overlayScale ||= Math.min(W / vw, H / vh)
     const m = Math.max(W / vw, H / vh)
     const ox = (W - vw * m) / 2
     const oy = (H - vh * m) / 2
@@ -305,12 +309,12 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const wide = fw >= 720
     const pw = (wide ? 260 : Math.min(210, fw / 2 - 32)) * k
     const px = (wide ? Math.max(36, fw / 2 - 380) : 12) * k
-    const py = 108 * k
+    const py = Math.min(108 * k, c.canvas.height * 0.27)
     const pad = 8 * k
     const iw = pw - pad * 2
     const ratio = img ? img.naturalHeight / Math.max(img.naturalWidth, 1) : 0.75
-    const ih = Math.min(iw * ratio, c.canvas.height * 0.34)
     const foot = ((stop.meta ? 46 : 34) + (stop.unmappedReason ? 32 : 0)) * k
+    const ih = Math.min(iw * ratio, c.canvas.height * 0.34, Math.max(32 * k, c.canvas.height - py - foot - 40 * k))
     const ph = pad + ih + foot
     const tilt = ((i % 2 ? 3 : -3) * Math.PI) / 180
     const scale = 0.86 + 0.14 * appear

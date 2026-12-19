@@ -9,6 +9,7 @@ import {
   easeAngle,
   requiredCameraAltitude,
   sampleTimeline,
+  recordingRatio,
   timeAtDistance,
   type Path,
   type TileEvent,
@@ -241,12 +242,20 @@ export function startFlight(
     }
 
     const insets = hooks.insets()
+    // cameraForBounds adds its padding to the map padding already set for the hiker.
+    const applied = m.getPadding()
+    const padding = {
+      top: Math.max(0, insets.top + 24 - (applied.top ?? 0)),
+      bottom: Math.max(0, insets.bottom + 24 - (applied.bottom ?? 0)),
+      left: 32,
+      right: 32,
+    }
     const fit = m.cameraForBounds(
       [
         [w, s],
         [e, n],
       ],
-      { padding: { top: insets.top + 24, bottom: insets.bottom + 24, left: 32, right: 32 }, bearing: path.heading[0]!, pitch: 45, maxZoom: 15 },
+      { padding, bearing: path.heading[0]!, pitch: 45, maxZoom: 15 },
     )
     const center = fit?.center ? lib!.LngLat.convert(fit.center) : m.getCenter()
 
@@ -259,9 +268,9 @@ export function startFlight(
   }
 
   const computeChase = (d: number, dt: number) => {
-    const f = Math.min(d / (path.stepM || 1), path.count - 1)
+    const f = d >= path.totalM ? path.count - 1 : d / (path.stepM || 1)
     const i = Math.min(Math.floor(f), path.count - 2)
-    const k = isBreak[i + 1] ? 0 : f - i
+    const k = f === path.count - 1 ? 1 : isBreak[i + 1] ? 0 : f - i
 
     const sectionNow = sectionAt(i + k)
     if (sectionNow !== section) snap = true
@@ -458,6 +467,10 @@ export function startFlight(
     if (draw(view)) capturedStop = view.shown
   }
 
+  // Resize immediately when the viewport turns. MapLibre's deferred resize can leave the
+  // hiker and the camera at the previous orientation while terrain frames are expensive.
+  const resize = () => map?.resize()
+  const screenRatio = Math.min(window.devicePixelRatio || 1, 2)
   const flight: Flight = {
     playing: () => playing,
 
@@ -489,7 +502,11 @@ export function startFlight(
     capture(next) {
       capturedStop = -1
       draw = next
-      if (next) map?.triggerRepaint()
+      if (!map) return
+      // Render extra map detail for recording, then restore the interactive resolution.
+      const ratio = next ? recordingRatio(container.clientWidth, container.clientHeight) : screenRatio
+      if (ratio !== map.getPixelRatio()) map.setPixelRatio(ratio)
+      if (next) map.triggerRepaint()
     },
 
     play() {
@@ -538,11 +555,17 @@ export function startFlight(
     },
 
     seek(fraction) {
-      goTo(timeAtDistance(timeline, Math.min(Math.max(fraction, 0), 1) * path.totalM), 0)
+      if (fraction >= 1) {
+        goTo(timeline.duration, 0)
+        ended = true
+        playing = false
+        mode = 'overview'
+      } else goTo(timeAtDistance(timeline, Math.max(fraction, 0) * path.totalM), 0)
     },
 
     destroy() {
       destroyed = true
+      removeEventListener('resize', resize)
       cancelAnimationFrame(raf)
       clearTimeout(readyTimer)
       clearInterval(troubleTimer)
@@ -575,6 +598,7 @@ export function startFlight(
     troubleTimer = window.setInterval(judgeTrouble, 2000)
     judgeTrouble()
     if (!reducedMotion) flight.play()
+    else if (timeline.stopTimes[0] === 0) goTo(0, 0)
   }
 
   const boot = async () => {
@@ -592,7 +616,7 @@ export function startFlight(
         container,
         style: flyoverStyle(),
         attributionControl: false,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        pixelRatio: screenRatio,
         maxPitch: 72,
         minZoom: 8,
         maxZoom: 17.5,
@@ -645,6 +669,7 @@ export function startFlight(
       }
     })
 
+    addEventListener('resize', resize)
     m.on('resize', () => flight.relayout())
 
     m.once('style.load', () => {

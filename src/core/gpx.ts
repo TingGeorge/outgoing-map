@@ -87,9 +87,12 @@ function isoTimeToEpoch(text: string): EpochMs | null {
   return m ? toEpoch(m, offsetMinutes(m[8] ?? 'Z')) : null
 }
 
-export function exifTimeToEpoch(dateTimeOriginal: string, offsetTimeOriginal?: string | null): EpochMs | null {
+export function exifTimeToEpoch(dateTimeOriginal: string, offsetTimeOriginal?: string | null, subSeconds?: string | null): EpochMs | null {
   const m = DATE_TIME.exec(dateTimeOriginal.replace(/\0/g, '').trim())
   if (!m) return null
+
+  const digits = subSeconds?.replace(/\0/g, '').trim()
+  if (!m[7] && digits && /^\d+$/.test(digits)) m[7] = '.' + digits
 
   const offset =
     offsetMinutes(offsetTimeOriginal?.replace(/\0/g, '').trim()) ??
@@ -108,7 +111,7 @@ function offsetMinutes(text: string | null | undefined): number | null {
 
   const hours = Number(m[2])
   const minutes = Number(m[3])
-  if (hours > 14 || minutes > 59) return null
+  if (hours > 14 || minutes > 59 || (hours === 14 && minutes !== 0)) return null
 
   return (m[1] === '-' ? -1 : 1) * (hours * 60 + minutes)
 }
@@ -122,6 +125,6 @@ function toEpoch(m: RegExpExecArray, offset: number | null): EpochMs | null {
   const date = new Date(Date.UTC(y, mo - 1, d, h, mi, s))
   if (date.getUTCDate() !== d) return null
 
-  const fraction = m[7] ? Math.round(Number(m[7]) * 1000) : 0
+  const fraction = m[7] ? Number(m[7].slice(1, 4).padEnd(3, '0')) : 0
   return date.getTime() + fraction - offset * 60_000
 }

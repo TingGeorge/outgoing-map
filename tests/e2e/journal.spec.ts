@@ -88,8 +88,8 @@ test.describe('with a fake key', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('合歡北峰')
     await expect(page.getByText('2026 年 11 月 7 日')).toBeVisible()
-    await expect(page.getByText('距離').locator('..')).toContainText('3.7 公里')
-    await expect(page.getByText('爬升').locator('..')).toContainText('429 公尺')
+    await expect(page.getByText('距離', { exact: true }).locator('..')).toContainText('3.7 公里')
+    await expect(page.getByText('爬升', { exact: true }).locator('..')).toContainText('429 公尺')
     await expect(page.getByText('時間', { exact: true }).locator('..')).toContainText('5:00')
     await expect(page.getByText('最高 3424 公尺')).toBeVisible()
     await expect(page.getByRole('link', { name: '立體播放' })).toHaveAttribute('href', `#/trip/${id}/fly`)
@@ -907,8 +907,8 @@ test.describe('a recording gap', () => {
     const parts = geometry.coordinates as number[][][]
     expect(parts.map((part) => part.length)).toEqual([6, 6])
 
-    await expect(page.getByText('距離').locator('..')).toContainText('0.3 公里')
-    await expect(page.getByText('爬升').locator('..')).toContainText('40 公尺')
+    await expect(page.getByText('距離', { exact: true }).locator('..')).toContainText('0.3 公里')
+    await expect(page.getByText('爬升', { exact: true }).locator('..')).toContainText('40 公尺')
 
     const chart = page.getByRole('img', { name: /海拔剖面/ })
     const strokes = await chart.locator('path').evaluateAll((paths) => paths.map((p) => (p.getAttribute('d') ?? '').match(/M/g)?.length ?? 0))
@@ -1316,4 +1316,33 @@ test.describe('keyboard focus is visible on the journal controls', () => {
     expect((await focused(page)).outline).toBe(true)
     await shot(page, 'focus-caption')
   })
+})
+
+test('distant photos leave the route readable, can be shown, and keep their own GPS during an outage', async ({ page }) => {
+  await useFakeKey(page)
+  await useOkTiles(page)
+  const gpxXml = `<gpx><trk>
+    <trkseg>
+      <trkpt lat="23.5" lon="121"><time>2026-11-07T00:00:00Z</time></trkpt>
+      <trkpt lat="23.505" lon="121"><time>2026-11-07T00:30:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="23.505" lon="121"><time>2026-11-07T01:15:00Z</time></trkpt>
+      <trkpt lat="23.51" lon="121"><time>2026-11-07T01:30:00Z</time></trkpt>
+    </trkseg>
+  </trk></gpx>`
+  const id = await seed(page, { gpxXml })
+  await openTrip(page, id)
+  await expect(page.getByText(/08:30 到 09:15 缺少軌跡/)).toBeVisible()
+  await expect(page.getByText(/拍攝時沒有軌跡記錄/)).toBeVisible()
+  await expect(page.getByText(/開始記錄前拍攝/)).toBeVisible()
+  await expect(page.getByText(/結束記錄後拍攝/)).toBeVisible()
+  const map = page.getByRole('region', { name: '路線地圖' })
+  await map.getByRole('button', { name: '顯示全部照片位置' }).click()
+  await expect(map.getByRole('button', { name: /^打開照片/ }).first()).toBeVisible()
+  await map.getByRole('button', { name: '看完整路線' }).click()
+  await expect(map.getByRole('button', { name: /^打開照片/ })).toHaveCount(0)
+  await photoButtons(page).nth(1).click()
+  await expect(viewer(page).getByText('位置來自照片 GPS')).toBeVisible()
+  await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()
 })

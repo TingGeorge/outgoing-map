@@ -17,7 +17,7 @@ import type {
 import { renderImage } from './image'
 
 const DB_NAME = 'hiking-memories'
-const DB_VERSION = 5
+const DB_VERSION = 6
 
 const EXPORT_FORMAT = 'hiking-memories-trip'
 const EXPORT_VERSION = 1
@@ -171,14 +171,16 @@ function publicPhoto({ sourceKey: _, ...photo }: PhotoRecord): Photo {
   return photo
 }
 
-function byTime(a: Photo, b: Photo): number {
+const byName = new Intl.Collator('zh-TW', { numeric: true })
+
+function byTime(a: PhotoRecord, b: PhotoRecord): number {
   if (a.takenAt !== b.takenAt) {
     if (a.takenAt === null) return 1
     if (b.takenAt === null) return -1
     return a.takenAt - b.takenAt
   }
 
-  return a.fileName.localeCompare(b.fileName) || a.id.localeCompare(b.id)
+  return byName.compare(a.fileName, b.fileName) || (a.sourceKey ?? a.id).localeCompare(b.sourceKey ?? b.id)
 }
 
 async function refresh(tx: WriteTx, tripId: Id, touch = true): Promise<Trip> {
@@ -204,8 +206,8 @@ async function refresh(tx: WriteTx, tripId: Id, touch = true): Promise<Trip> {
     ...trip,
     hasTrack: track !== null,
     stats: route.points.length > 0 ? routeStats(route) : null,
-    startAt: route.startAt ?? (times.length ? Math.min(...times) : null),
-    endAt: route.endAt ?? (times.length ? Math.max(...times) : null),
+    startAt: route.source === 'photos' ? times[0] ?? null : route.startAt ?? times[0] ?? null,
+    endAt: route.source === 'photos' ? times.at(-1) ?? null : route.endAt ?? times.at(-1) ?? null,
     photoCount: photos.length,
     coverPhotoId: keepCover ? trip.coverPhotoId : (photos[0]?.id ?? null),
     updatedAt: touch ? Date.now() : trip.updatedAt,
@@ -308,16 +310,20 @@ interface ExifInfo {
 
 type RawExif = Partial<Record<string, unknown>>
 
+export function captureTime(tags: RawExif): EpochMs | null {
+  const text = (v: unknown) => typeof v === 'string' ? v : null
+  const taken = text(tags.DateTimeOriginal)
+  return taken ? exifTimeToEpoch(taken, text(tags.OffsetTimeOriginal), text(tags.SubSecTimeOriginal)) : null
+}
+
 async function readExif(exifr: Awaited<ReturnType<typeof loadExifr>>, bytes: ArrayBuffer): Promise<ExifInfo> {
   const tags: RawExif = await exifr
     .parse(bytes, { reviveValues: false, translateValues: false, tiff: true, exif: true, gps: true })
     .catch(() => undefined) ?? {}
 
-  const text = (v: unknown) => (typeof v === 'string' ? v : null)
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-  const dateTime = text(tags.DateTimeOriginal)
-  const takenAt = dateTime ? exifTimeToEpoch(dateTime, text(tags.OffsetTimeOriginal)) : null
+  const takenAt = captureTime(tags)
 
   const lat = num(tags.latitude)
   const lon = num(tags.longitude)
@@ -409,7 +415,7 @@ async function addEachPhoto(
       fail(PHOTO_FAILURE.duplicate)
     } else {
       const exif = await readExif(exifr, bytes)
-      const rendered = await renderImage(file, exif.orientation, true).catch(() => null)
+      const rendered = await renderImage(file, exif.orientation, true, kind === 'jpeg').catch(() => null)
 
       if (!rendered) {
         fail(kind === 'heif' ? PHOTO_FAILURE.heic : PHOTO_FAILURE.unreadable)
@@ -424,7 +430,7 @@ async function addEachPhoto(
           await tx.objectStore('photos').add({
             id,
             tripId,
-            fileName: file.name,
+            fileName: clip(file.name, TEXT_LIMITS.fileName),
             takenAt: exif.takenAt,
             gps: exif.gps,
             caption: '',
@@ -499,19 +505,25 @@ interface Manifest {
 }
 
 export async function exportTrip(id: Id): Promise<Blob> {
-  const { strToU8, zipSync } = await loadZip()
-  const { manifest, files } = await run('readonly', ALL, async (tx) => {
+  const { strToU8, Zip, ZipDeflate, ZipPassThrough } = await loadZip()
+  return run('readonly', ALL, async (tx) => {
     const trip = await tx.objectStore('trips').get(id)
     if (!trip) throw new Error(MSG.noTrip)
 
     const track = (await tx.objectStore('tracks').get(id))?.points ?? null
     const photos = (await tx.objectStore('photos').index('tripId').getAll(id)).sort(byTime)
-    const files: Record<string, [Uint8Array, { level: 0 }]> = {}
+    const tooBig = () => { throw new Error('這篇回憶超過備份的匯入上限，請分成較小的回憶再匯出。') }
+    if (photos.length >= IMPORT_LIMITS.entries || (track?.length ?? 0) > IMPORT_LIMITS.trackPoints) tooBig()
 
-    for (const photo of photos) {
-      const blob = await tx.objectStore('blobs').get([photo.id, 'full'])
-      if (blob) files[`photos/${photo.id}.jpg`] = [new Uint8Array(blob.bytes), { level: 0 }]
-    }
+    // Pass JPEGs straight through as Blob parts instead of keeping all photos plus a second ZIP buffer.
+    const chunks: Blob[] = []
+    let size = 0
+    const zip = new Zip((err, bytes) => {
+      if (err) throw err
+      size += bytes.byteLength
+      if (size > IMPORT_LIMITS.archiveBytes) tooBig()
+      chunks.push(new Blob([bytes]))
+    })
 
     const manifest: Manifest = {
       format: EXPORT_FORMAT,
@@ -522,12 +534,22 @@ export async function exportTrip(id: Id): Promise<Blob> {
       photos: photos.map((p) => ({ ...p, file: `photos/${p.id}.jpg` })),
     }
 
-    return { manifest, files }
+    const data = strToU8(JSON.stringify(manifest))
+    if (data.length > IMPORT_LIMITS.entryBytes) tooBig()
+    const entry = new ZipDeflate('manifest.json')
+    zip.add(entry)
+    entry.push(data, true)
+    for (const photo of manifest.photos) {
+      const blob = await tx.objectStore('blobs').get([photo.id, 'full'])
+      if (!blob) throw new Error(`${MSG.incomplete} ${photo.fileName}`)
+      if (blob.bytes.byteLength > IMPORT_LIMITS.entryBytes) tooBig()
+      const file = new ZipPassThrough(photo.file)
+      zip.add(file)
+      file.push(new Uint8Array(blob.bytes), true)
+    }
+    zip.end()
+    return new Blob(chunks, { type: 'application/zip' })
   })
-
-  // ponytail: builds the whole zip in memory (about the sum of the full-size photos, ~1 MB each); upgrade path is fflate's streaming Zip writing into a ReadableStream.
-  const zip = zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), ...files })
-  return new Blob([zip], { type: 'application/zip' })
 }
 
 interface ImportedPhoto {
@@ -541,6 +563,7 @@ interface ImportedPhoto {
 }
 
 interface Imported {
+  createdAt: EpochMs | null
   title: string
   diary: string
   coverPhotoId: string | null
@@ -555,6 +578,7 @@ const PHOTO_ENTRY = /^photos\/[A-Za-z0-9-]{1,64}\.jpg$/
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isNumberOrNull = (v: unknown): v is number | null => v === null || isNumber(v)
+const isDateOrNull = (v: unknown): v is number | null => v === null || (isNumber(v) && Number.isFinite(new Date(v).getTime()))
 const isLatLon = (v: Json) => isNumber(v.lat) && isNumber(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180
 
 function notArchive(): never {
@@ -562,7 +586,7 @@ function notArchive(): never {
 }
 
 function readPoint(v: unknown): TrackPoint {
-  if (!isObject(v) || !isLatLon(v) || !isNumberOrNull(v.ele) || !isNumberOrNull(v.time)) notArchive()
+  if (!isObject(v) || !isLatLon(v) || !isNumberOrNull(v.ele) || !isDateOrNull(v.time)) notArchive()
   const point = { lat: v.lat as number, lon: v.lon as number, ele: v.ele, time: v.time }
   if (v.segment === undefined) return point
   if (typeof v.segment !== 'number' || !Number.isSafeInteger(v.segment) || v.segment < 0) notArchive()
@@ -581,7 +605,7 @@ function readPhoto(v: unknown): ImportedPhoto {
   const { id, file, fileName, takenAt, caption, sourceKey } = v
   const strings = typeof id === 'string' && typeof fileName === 'string' && typeof caption === 'string'
 
-  if (!strings || typeof file !== 'string' || !PHOTO_ENTRY.test(file) || !isNumberOrNull(takenAt)) notArchive()
+  if (!strings || typeof file !== 'string' || !PHOTO_ENTRY.test(file) || !isDateOrNull(takenAt)) notArchive()
   if (sourceKey !== undefined && typeof sourceKey !== 'string') notArchive()
 
   return {
@@ -620,6 +644,7 @@ function readManifest(raw: Uint8Array | undefined, strFromU8: (data: Uint8Array)
   if (new Set(read.map((p) => p.file)).size !== read.length) notArchive()
 
   return {
+    createdAt: isDateOrNull(trip.createdAt) ? trip.createdAt : null,
     title: cleanTitle(trip.title),
     diary: clip(trip.diary, TEXT_LIMITS.diary),
     coverPhotoId: trip.coverPhotoId ?? null,
@@ -631,9 +656,9 @@ function readManifest(raw: Uint8Array | undefined, strFromU8: (data: Uint8Array)
 // ponytail: one push can inflate up to ~1032x its chunk (~16 MB) before the byte counter sees it; a smaller chunk tightens that at the cost of per-push overhead.
 const INFLATE_CHUNK = 16 * 1024
 
-function unzipLimited(zip: Awaited<ReturnType<typeof loadZip>>, bytes: Uint8Array): Record<string, Uint8Array> {
+function unzipLimited(zip: Awaited<ReturnType<typeof loadZip>>, bytes: Uint8Array): Record<string, Uint8Array<ArrayBuffer>> {
   const wanted = (name: string) => name === 'manifest.json' || PHOTO_ENTRY.test(name)
-  const out: Record<string, Uint8Array> = {}
+  const out: Record<string, Uint8Array<ArrayBuffer>> = {}
   let count = 0
   let total = 0
   let failure = ''
@@ -719,7 +744,7 @@ async function importArchive(file: Blob): Promise<Trip> {
     if (!bytes) throw new Error(`${MSG.incomplete} ${p.fileName}`)
     if (sniffImage(bytes) !== 'jpeg') throw new Error(MSG.badPhoto)
 
-    const full = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })
+    const full = new Blob([bytes], { type: 'image/jpeg' })
     const rendered = await renderImage(full, 1, false).catch(() => {
       throw new Error(MSG.badPhoto)
     })
@@ -737,9 +762,9 @@ async function importArchive(file: Blob): Promise<Trip> {
         width: rendered.width,
         height: rendered.height,
         placement: { source: 'none' },
-        sourceKey: p.sourceKey ?? id,
+        sourceKey: p.sourceKey ?? p.id,
       },
-      full: { photoId: id, size: 'full', type: 'image/jpeg', bytes: bytes.slice().buffer },
+      full: { photoId: id, size: 'full', type: 'image/jpeg', bytes: bytes.buffer },
       thumb: { photoId: id, size: 'thumb', ...(await toRecord(rendered.thumb)) },
     })
   }
@@ -756,7 +781,7 @@ async function importArchive(file: Blob): Promise<Trip> {
     stats: null,
     coverPhotoId: photos[cover]?.record.id ?? null,
     photoCount: 0,
-    createdAt: now,
+    createdAt: m.createdAt ?? now,
     updatedAt: now,
   }
 

@@ -1,8 +1,8 @@
 import exifr from 'exifr'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { SNAP_TO_ROUTE_M, buildRoute, exifTimeToEpoch, parseGpx, trackTimeTrusted } from '../../core'
+import { SNAP_TO_ROUTE_M, buildRoute, nearestOnRoute, parseGpx, trackTimeTrusted } from '../../core'
 import { goBack, guardBack, navigate } from '../../router'
-import { addPhotos, createTrip, deleteTrip, getTrip, listPhotos, saveTrack } from '../../storage'
+import { addPhotos, captureTime, createTrip, deleteTrip, getTrip, listPhotos, saveTrack } from '../../storage'
 import { PHOTO_TIME_TOLERANCE_MS, type Id, type PhotoImportFailure, type Route, type TrackPoint } from '../../types'
 import {
   BackIcon,
@@ -20,6 +20,8 @@ import {
   SectionTitle,
   Spinner,
   TextField,
+  calendarDate,
+  dayNumber,
   formatDate,
   formatDateRange,
   formatKm,
@@ -40,6 +42,9 @@ interface GpxPick {
 interface Summary {
   tripId: Id
   hadGpx: boolean
+  photoRoute: boolean
+  added: number
+  undated: number
   byTime: number
   byPhoto: number
   farPhoto: number
@@ -54,8 +59,6 @@ type Phase =
   | { name: 'saving'; step: string; done: number; total: number }
   | { name: 'done'; summary: Summary }
 
-const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`
-
 const TITLE_MAX = 80
 
 const dayOf = (ms: number) => formatDate(ms).split('　')[0]!
@@ -63,32 +66,27 @@ const dayOf = (ms: number) => formatDate(ms).split('　')[0]!
 const clip = (text: string) => text.slice(0, TITLE_MAX).replace(/[\uD800-\uDBFF]$/, '')
 
 function dayName(startMs: number, endMs: number | null): string {
-  if (endMs === null || dayOf(endMs) === dayOf(startMs)) return dayOf(startMs)
-
-  const [, m1, d1] = /(\d+) 月 (\d+) 日/.exec(dayOf(startMs)) ?? []
-  const [, m2, d2] = /(\d+) 月 (\d+) 日/.exec(dayOf(endMs)) ?? []
-
-  return m1 === m2 ? `${m1} 月 ${d1}–${d2} 日` : `${dayOf(startMs)} – ${dayOf(endMs)}`
+  if (endMs === null || dayNumber(startMs) === dayNumber(endMs)) return dayOf(startMs)
+  const a = calendarDate(startMs)
+  const b = calendarDate(endMs)
+  if (a.year !== b.year) return `${a.year} 年 ${dayOf(startMs)} – ${b.year} 年 ${dayOf(endMs)}`
+  return a.month === b.month ? `${a.month} 月 ${a.day}–${b.day} 日` : `${dayOf(startMs)} – ${dayOf(endMs)}`
 }
 
-const spansDays = (g: GpxPick) => g.startAt !== null && g.endAt !== null && dayOf(g.startAt) !== dayOf(g.endAt)
+const spansDays = (g: GpxPick) => g.startAt !== null && g.endAt !== null && dayNumber(g.startAt) !== dayNumber(g.endAt)
 
-// ponytail: reads EXIF of at most 60 picked files to suggest a title and spot a GPX with made-up times; a bigger batch only uses the first 60 (storage decides with every photo).
-async function photoTimes(files: File[]): Promise<number[]> {
-  const text = (v: unknown) => (typeof v === 'string' ? v : null)
+const previewTimes = new WeakMap<File, Promise<number | null>>()
 
-  const times = await Promise.all(
-    files.slice(0, 60).map(async (file) => {
-      const tags = await exifr
-        .parse(file, { pick: ['DateTimeOriginal', 'OffsetTimeOriginal'], reviveValues: false })
-        .catch(() => undefined)
-      const taken = text(tags?.DateTimeOriginal)
-
-      return taken ? exifTimeToEpoch(taken, text(tags?.OffsetTimeOriginal)) : null
-    }),
-  )
-
-  return times.filter((t): t is number => t !== null)
+function photoTime(file: File) {
+  let pending = previewTimes.get(file)
+  if (!pending) {
+    pending = exifr.parse(file, {
+      pick: ['DateTimeOriginal', 'OffsetTimeOriginal', 'SubSecTimeOriginal'],
+      reviveValues: false, translateValues: false,
+    }).then((tags) => captureTime(tags ?? {})).catch(() => null)
+    previewTimes.set(file, pending)
+  }
+  return pending
 }
 
 function errorMessage(error: unknown): string {
@@ -111,8 +109,7 @@ function FailureList({ failed }: { failed: PhotoImportFailure[] }) {
 }
 
 function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void }) {
-  const { byTime, byPhoto, farPhoto, unplaced, failed, hadGpx, offWindow, error } = summary
-  const added = byTime + byPhoto + farPhoto + unplaced
+  const { added, undated, byTime, byPhoto, farPhoto, unplaced, failed, hadGpx, offWindow, error } = summary
 
   return (
     <Screen
@@ -136,26 +133,19 @@ function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void 
         {added > 0 && (
           <Card radius="md" className={s.summary}>
             <p className={s.summaryHead}>加入了 {added} 張照片</p>
-            <dl className={s.counts}>
-              <div>
-                <dt>依拍攝時間安排播放進度</dt>
-                <dd>{byTime}</dd>
-              </div>
-              <div>
-                <dt>依照片位置安排播放進度</dt>
-                <dd>{byPhoto}</dd>
-              </div>
-              {farPhoto > 0 && (
-                <div>
-                  <dt>依照片的位置，離路線超過 {SNAP_TO_ROUTE_M} 公尺</dt>
-                  <dd>{farPhoto}</dd>
-                </div>
-              )}
-              <div>
-                <dt>放不上路線</dt>
-                <dd>{unplaced}</dd>
-              </div>
-            </dl>
+            {!error && (
+              <dl className={s.counts}>
+                {byTime > 0 && <div><dt>依拍攝時間安排播放進度</dt><dd>{byTime}</dd></div>}
+                {byPhoto > 0 && <div><dt>依照片位置安排播放進度</dt><dd>{byPhoto}</dd></div>}
+                {unplaced > 0 && <div><dt>有拍攝時間，無法對應路線位置</dt><dd>{unplaced}</dd></div>}
+                {undated > 0 && <div><dt>缺少拍攝時間，只列在日誌</dt><dd>{undated}</dd></div>}
+              </dl>
+            )}
+            {farPhoto > 0 && (
+              <p className={s.hint}>
+                其中 {farPhoto} 張的 GPS 距路線超過 {SNAP_TO_ROUTE_M} 公尺。可在日誌查看原始位置，立體播放時不顯示這些圖釘。
+              </p>
+            )}
           </Card>
         )}
 
@@ -165,7 +155,9 @@ function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void 
           </Notice>
         )}
 
-        {!hadGpx && added > 0 && <Notice tone="info">路線由照片位置連成，匯入 GPX 會更準。可以到日誌裡再匯入。</Notice>}
+        {!hadGpx && added > 0 && <Notice tone="info">{summary.photoRoute
+          ? '路線由照片位置連成，匯入 GPX 會更準。可以到日誌裡再匯入。'
+          : '照片已保留。需要至少兩個不同的拍攝位置和拍攝時間才能連成路線，也可以到日誌匯入 GPX。'}</Notice>}
 
         {failed.length > 0 && <FailureList failed={failed} />}
       </div>
@@ -178,7 +170,11 @@ export function NewTripScreen() {
   const [gpx, setGpx] = useState<GpxPick | null>(null)
   const [gpxError, setGpxError] = useState<string | null>(null)
   const [photos, setPhotos] = useState<File[]>([])
-  const [shotTimes, setShotTimes] = useState<number[]>([])
+  const [preview, setPreview] = useState<{ files: File[]; times: number[] }>()
+  const readingPhotos = photos.length > 0 && preview?.files !== photos
+  const shotTimes = preview?.files === photos ? preview.times : []
+  const gpxRequest = useRef(0)
+  const [readingGpx, setReadingGpx] = useState(false)
   const [title, setTitle] = useState('')
   const [titleEdited, setTitleEdited] = useState(false)
   const [formError, setFormError] = useState<{ message: string; failed: PhotoImportFailure[] } | null>(null)
@@ -192,23 +188,36 @@ export function NewTripScreen() {
   useEffect(() => {
     let cancelled = false
 
-    setShotTimes([])
-    if (photos.length) photoTimes(photos).then((t) => !cancelled && setShotTimes(t))
+    // Read every capture date in small batches. A late match can change which clock is used.
+    void (async () => {
+      const times: number[] = []
+      for (let i = 0; i < photos.length; i += 6) {
+        const batch = await Promise.all(photos.slice(i, i + 6).map(photoTime))
+        if (cancelled) return
+        for (const t of batch) if (t !== null) times.push(t)
+      }
+      setPreview({ files: photos, times: times.sort((a, b) => a - b) })
+    })()
 
     return () => {
       cancelled = true
     }
   }, [photos])
 
-  const photoDay = shotTimes.length ? Math.min(...shotTimes) : null
+  const photoDay = shotTimes[0] ?? today
+  const lastPhotoDay = shotTimes.at(-1) ?? null
   const madeUpTime = gpx !== null && !trackTimeTrusted(gpx.route, shotTimes)
+  const distanceM = useMemo(() => {
+    if (!gpx) return 0
+    return madeUpTime ? buildRoute(gpx.points.map(p => ({ ...p, time: null })), []).totalDistanceM : gpx.distanceM
+  }, [madeUpTime, gpx])
   const gpxTime = madeUpTime ? null : (gpx?.startAt ?? null)
 
   const suggested = useMemo(() => {
     if (gpx?.name?.trim()) return clip(gpx.name.trim())
     if (gpxTime !== null) return `${dayName(gpxTime, gpx!.endAt)}的山`
-    return `${dayOf(photoDay ?? today)}的山`
-  }, [gpx, gpxTime, photoDay, today])
+    return `${dayName(photoDay, lastPhotoDay)}的山`
+  }, [gpx, gpxTime, photoDay, lastPhotoDay])
 
   const shownTitle = titleEdited ? title : suggested
 
@@ -223,9 +232,13 @@ export function NewTripScreen() {
 
   const pickGpx = async (files: File[]) => {
     const file = files[0]!
+    const request = ++gpxRequest.current
+    setReadingGpx(true)
 
     try {
-      const parsed = parseGpx(await file.text())
+      const xml = await file.text()
+      if (request !== gpxRequest.current) return
+      const parsed = parseGpx(xml)
       const route = buildRoute(parsed.points, [])
 
       setGpx({
@@ -239,15 +252,16 @@ export function NewTripScreen() {
       })
       setGpxError(null)
     } catch (error) {
-      setGpxError(`${file.name}：${errorMessage(error)}`)
+      if (request === gpxRequest.current) setGpxError(`${file.name}：${errorMessage(error)}`)
+    } finally {
+      if (request === gpxRequest.current) setReadingGpx(false)
     }
   }
 
   const addPicked = (files: File[]) => {
-    setPhotos((current) => {
-      const seen = new Set(current.map(fileKey))
-      return [...current, ...files.filter((f) => !seen.has(fileKey(f)))]
-    })
+    // Different cameras can supply files with identical names, sizes and modification dates.
+    setPhotos((current) => [...current, ...files])
+    setFormError(null)
   }
 
   const guarded = dirty || saving
@@ -320,6 +334,11 @@ export function NewTripScreen() {
       const start = gpx?.startAt ?? null
       const end = gpx?.endAt ?? null
 
+      const route = buildRoute(gpx?.points ?? null, placed)
+      const hasClock = route.source === 'gpx' && route.startAt !== null
+      const distant = new Set(placed.filter(p => p.gps && (nearestOnRoute(route, p.gps)?.offsetM ?? 0) > SNAP_TO_ROUTE_M))
+      const byTime = hasClock ? withTime.length : 0
+      const byPhoto = hasClock || route.totalDistanceM < 1 ? 0 : withTime.filter(p => p.gps && !distant.has(p)).length
       const outside =
         start !== null && end !== null && trackTimeTrusted(gpx!.route, withTime.map((p) => p.takenAt!))
           ? withTime.filter((p) => p.takenAt! < start - PHOTO_TIME_TOLERANCE_MS || p.takenAt! > end + PHOTO_TIME_TOLERANCE_MS)
@@ -330,10 +349,13 @@ export function NewTripScreen() {
         summary: {
           tripId: trip.id,
           hadGpx: gpx !== null,
-          byTime: placed.filter((p) => p.placement.source === 'track').length,
-          byPhoto: placed.filter((p) => p.placement.source === 'exif' && p.placement.onRoute).length,
-          farPhoto: placed.filter((p) => p.placement.source === 'exif' && !p.placement.onRoute).length,
-          unplaced: placed.filter((p) => p.placement.source === 'none').length,
+          photoRoute: !gpx && route.totalDistanceM >= 1,
+          added: placed.length,
+          undated: placed.length - withTime.length,
+          byTime,
+          byPhoto,
+          farPhoto: distant.size,
+          unplaced: withTime.length - byTime - byPhoto,
           failed,
           offWindow: withTime.length > 0 && outside.length / withTime.length > 0.5,
           error: null,
@@ -343,6 +365,12 @@ export function NewTripScreen() {
       const message = errorMessage(error)
       const saved = tripId ? await getTrip(tripId).catch(() => undefined) : undefined
 
+      if (tripId && saved === undefined) {
+        // A failed read cannot prove that the trip is empty. Never delete a partial save here.
+        setFormError({ message: `無法確認儲存結果，請回首頁檢查已儲存的內容。${message}`, failed: [] })
+        setPhase({ name: 'form' })
+        return
+      }
       if (!tripId || !saved || (!saved.hasTrack && saved.photoCount === 0)) {
         await rollback(`沒有建立回憶。${message}`)
         return
@@ -353,10 +381,13 @@ export function NewTripScreen() {
         summary: {
           tripId,
           hadGpx: saved.hasTrack,
+          photoRoute: (saved.stats?.distanceM ?? 0) > 0,
+          added: saved.photoCount,
+          undated: 0,
           byTime: 0,
           byPhoto: 0,
           farPhoto: 0,
-          unplaced: saved.photoCount,
+          unplaced: 0,
           failed: [],
           offWindow: false,
           error: message,
@@ -382,13 +413,13 @@ export function NewTripScreen() {
           ) : (
             <Spinner label={phase.step} />
           )}
-          <p className={s.hint}>請先不要關閉或離開這個畫面。照片會一張一張縮小、讀取拍攝時間，張數多的時候要等一下。</p>
+          <p className={s.hint}>請先不要關閉或離開這個畫面。照片會逐張處理並保留較高畫質，張數多的時候要等一下。</p>
         </div>
       </Screen>
     )
   }
 
-  const ready = gpx !== null || photos.length > 0
+  const ready = (gpx !== null || photos.length > 0) && !readingPhotos && !readingGpx
 
   const editTitle = (value: string) => {
     setTitle(value)
@@ -449,14 +480,19 @@ export function NewTripScreen() {
                   </li>
                 )
               )}
-              <li>{gpx.distanceM > 0 ? `${formatKm(gpx.distanceM)} 公里` : '路線長度為 0'}</li>
+              <li>{distanceM > 0 ? `${formatKm(distanceM)} 公里` : '路線長度為 0'}</li>
               {gpx.startAt === null && <li>這個檔案沒有時間，照片只能靠自己的位置放上路線</li>}
             </ul>
             <div className={s.row}>
               <FilePicker variant="ghost" inline onFiles={pickGpx}>
                 換一個檔案
               </FilePicker>
-              <Button variant="ghost" inline onClick={() => setGpx(null)}>
+              <Button variant="ghost" inline onClick={() => {
+                gpxRequest.current++
+                setGpx(null)
+                setReadingGpx(false)
+                setGpxError(null)
+              }}>
                 移除
               </Button>
             </div>
@@ -488,6 +524,7 @@ export function NewTripScreen() {
               ? '照片會依自己的位置資訊放到路線上，沒有位置資訊的照片放不上去。'
               : '圖釘優先使用照片 GPS。缺少 GPS 時，會依拍攝時間從軌跡推估位置。'}
           </p>
+          <p className={s.hint}>時間以台灣時間顯示。照片未記錄時區時，會以台灣時間讀取。</p>
           {photos.length > 0 && (
             <p className={s.count} aria-live="polite">
               已選 {photos.length} 張照片
@@ -505,7 +542,7 @@ export function NewTripScreen() {
           </div>
         </Card>
 
-        {!gpx && photos.length > 0 && <Notice tone="info">路線會由照片位置連成，匯入 GPX 會更準。</Notice>}
+        {!gpx && photos.length > 0 && <Notice tone="info">路線會由照片位置連成，匯入 GPX 會更準。照片需同時有時間和位置。</Notice>}
       </section>
 
       <section className={`${s.section} ${s.wideRow}`}>
@@ -517,7 +554,8 @@ export function NewTripScreen() {
           enterKeyHint="done"
           hint={shownTitle.length >= TITLE_MAX - 20 ? `${shownTitle.length} / ${TITLE_MAX}` : undefined}
         />
-        {!ready && <p className={s.hint}>至少選一個 GPX 檔或一張照片，才能建立。</p>}
+        {(readingPhotos || readingGpx) && <p className={s.hint} role="status">正在讀取檔案和拍攝時間…</p>}
+        {!gpx && !photos.length && !readingGpx && <p className={s.hint}>至少選一個 GPX 檔或一張照片，才能建立。</p>}
       </section>
 
       <ConfirmDialog

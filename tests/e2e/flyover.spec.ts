@@ -538,6 +538,10 @@ test('export as video records the whole flight and offers the file', async ({ pa
       }),
   )
   expect(seconds).toBeGreaterThan(5)
+  const size = await done.locator('video').evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight])
+  expect(size[0]).toBeGreaterThanOrEqual(880)
+  expect(size[1]).toBeGreaterThanOrEqual(1918)
+  expect(size[1]).toBeLessThanOrEqual(1920)
   expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
   expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
 
@@ -563,4 +567,38 @@ test('a frame delay after jumping to a photo at 4× still shows the selected pho
   await page.clock.fastForward(1100)
 
   await expect(popup(page)).toHaveAttribute('data-photo-id', stops[0]!)
+})
+
+test('the photo and its date fit above the controls when turning a small phone', async ({ page }) => {
+  const fitWarnings: string[] = []
+  page.on('console', message => {
+    if (message.text().includes('Map cannot fit within canvas')) fitWarnings.push(message.text())
+  })
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { id } = await seed(page)
+  await page.evaluate(async id => {
+    const db = await import('/src/storage/index.ts' as string)
+    const [first] = await db.listPhotos(id)
+    await db.updatePhoto(first.id, { caption: '直向與橫向的照片說明'.repeat(15) })
+  }, id)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page).locator('img')).toBeVisible()
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [1200, 720]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => popup(page).evaluate(btn => {
+      const box = (node: Element) => node.getBoundingClientRect()
+      const card = box(document.querySelector('[role=slider]')!.parentElement!)
+      const figure = box(btn.querySelector('figure')!)
+      const image = box(btn.querySelector('img')!)
+      const text = box(btn.querySelector('figcaption')!)
+      return image.height > 20 && figure.top > 0 && figure.bottom < card.top &&
+        text.bottom <= figure.bottom && image.bottom <= figure.bottom
+    })).toBe(true)
+  }
+  await page.getByRole('slider').press('End')
+  await expect(root(page)).toHaveAttribute('data-state', 'ended')
+  await expect(popup(page)).toBeHidden()
+  expect(fitWarnings).toEqual([])
 })

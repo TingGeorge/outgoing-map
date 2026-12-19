@@ -15,10 +15,37 @@ const clock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
+export function calendarDate(ms: number) {
+  const all = dateParts.formatToParts(ms)
+  const part = (type: string) => all.find((p) => p.type === type)?.value ?? ''
+  return { year: part('year'), month: part('month'), day: part('day'), weekday: part('weekday') }
+}
+
+// Calendar days in the display zone, independent of the device's zone and locale date syntax.
+export function dayNumber(ms: number): number {
+  const { year, month, day } = calendarDate(ms)
+  return Date.UTC(+year, +month - 1, +day) / 86_400_000
+}
+
+export function fileDate(ms: number): string {
+  const { year, month, day } = calendarDate(ms)
+  return [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-')
+}
+
 export function formatDate(ms: number, withYear = false): string {
-  const part = (type: string) => dateParts.formatToParts(ms).find((p) => p.type === type)?.value ?? ''
-  const day = `${part('month')} 月 ${part('day')} 日　${part('weekday')}`
-  return withYear ? `${part('year')} 年 ${day}` : day
+  const { year, month, day, weekday } = calendarDate(ms)
+  return `${withYear ? year + ' 年 ' : ''}${month} 月 ${day} 日　${weekday}`
+}
+
+export function formatPhotoSpan(start: number, end: number): string {
+  const from = formatTime(start)
+  const to = formatTime(end)
+  if (dayNumber(start) === dayNumber(end)) return from === to ? from : `${from} 到 ${to}`
+  const dateTime = (ms: number) => {
+    const { month, day } = calendarDate(ms)
+    return `${month}/${day} ${formatTime(ms)}`
+  }
+  return `${dateTime(start)} 到 ${dateTime(end)}`
 }
 
 export function formatDateRange(startMs: number | null, endMs: number | null, withYear = false): string {
@@ -27,14 +54,8 @@ export function formatDateRange(startMs: number | null, endMs: number | null, wi
     return only === null ? '' : formatDate(only, withYear)
   }
 
-  const parts = (ms: number) => {
-    const all = dateParts.formatToParts(ms)
-    const part = (type: string) => all.find((p) => p.type === type)?.value ?? ''
-    return { year: part('year'), month: part('month'), day: part('day'), weekday: part('weekday') }
-  }
-
-  const a = parts(startMs)
-  const b = parts(endMs)
+  const a = calendarDate(startMs)
+  const b = calendarDate(endMs)
   const start = formatDate(startMs, withYear || a.year !== b.year)
 
   if (a.year !== b.year) return `${start} – ${formatDate(endMs, true)}`

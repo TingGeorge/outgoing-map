@@ -1,6 +1,6 @@
-const FULL_EDGE = 2048
-const THUMB_EDGE = 480
-const QUALITY = 0.85
+const FULL_EDGE = 4096
+const FULL_PIXELS = 12_800_000
+const THUMB_EDGE = 960
 
 const ROTATED_2X1 =
   '/9j/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/wAALCAABAAIBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AQH//2Q=='
@@ -29,37 +29,36 @@ export interface Rendered {
   thumb: Blob
 }
 
-export async function renderImage(file: Blob, orientation: number, withFull: boolean): Promise<Rendered> {
+export async function renderImage(file: Blob, orientation: number, withFull: boolean, jpeg = false): Promise<Rendered> {
   const manual = (await browserAppliesOrientation()) ? 1 : orientation
-
-  // ponytail: decodes at full resolution (≈ 4 bytes per pixel, ~200 MB for a 48 MP photo); upgrade path is createImageBitmap's resizeWidth/resizeHeight once its interplay with orientation is consistent in WebKit.
   const bitmap = await createImageBitmap(file)
+  let full: HTMLCanvasElement | undefined
+  let thumb: HTMLCanvasElement | undefined
 
   try {
-    const full = draw(bitmap, FULL_EDGE, manual)
-
-    try {
-      const thumb = draw(full, THUMB_EDGE, 1)
-
-      try {
-        return {
-          width: full.width,
-          height: full.height,
-          full: withFull ? await encode(full) : null,
-          thumb: await encode(thumb),
-        }
-      } finally {
-        release(thumb)
-      }
-    } finally {
-      release(full)
+    // Avoid a second large RGBA allocation and lossy JPEG generation for ordinary camera files.
+    const pixels = bitmap.width * bitmap.height
+    const longest = Math.max(bitmap.width, bitmap.height)
+    const preserve = jpeg && orientation === 1 && longest <= FULL_EDGE && pixels <= FULL_PIXELS && file.size <= 16 * 1024 * 1024
+    if (withFull && !preserve) {
+      const limit = Math.min(FULL_EDGE, longest * Math.sqrt(FULL_PIXELS / pixels))
+      full = draw(bitmap, limit, manual)
+    }
+    thumb = draw(bitmap, THUMB_EDGE, manual)
+    return {
+      width: full?.width ?? bitmap.width,
+      height: full?.height ?? bitmap.height,
+      full: !withFull ? null : full ? await encode(full, 0.94) : file.slice(0, file.size, 'image/jpeg'),
+      thumb: await encode(thumb, 0.9),
     }
   } finally {
+    if (thumb) release(thumb)
+    if (full) release(full)
     bitmap.close()
   }
 }
 
-function draw(source: ImageBitmap | HTMLCanvasElement, maxEdge: number, orientation: number): HTMLCanvasElement {
+function draw(source: ImageBitmap, maxEdge: number, orientation: number): HTMLCanvasElement {
   const scale = Math.min(1, maxEdge / Math.max(source.width, source.height))
   const w = Math.max(1, Math.round(source.width * scale))
   const h = Math.max(1, Math.round(source.height * scale))
@@ -72,6 +71,9 @@ function draw(source: ImageBitmap | HTMLCanvasElement, maxEdge: number, orientat
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas unavailable')
 
+  // Composite transparent PNGs on paper instead of JPEG's default black.
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
 
@@ -92,9 +94,9 @@ function draw(source: ImageBitmap | HTMLCanvasElement, maxEdge: number, orientat
   return canvas
 }
 
-function encode(canvas: HTMLCanvasElement): Promise<Blob> {
+function encode(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('encode failed'))), 'image/jpeg', QUALITY),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('encode failed'))), 'image/jpeg', quality),
   )
 }
 

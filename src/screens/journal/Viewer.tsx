@@ -26,6 +26,7 @@ import s from './journal.module.css'
 interface Props {
   photos: Photo[]
   photoId: string
+  notes: Map<string, string>
   tripId: string
   coverId: string | null
   onSelect: (id: string) => void
@@ -36,7 +37,7 @@ interface Props {
 const SWIPE_PX = 50
 const CAPTION_DEBOUNCE_MS = 800
 
-export function Viewer({ photos, photoId, tripId, coverId, onSelect, onClose, reload }: Props) {
+export function Viewer({ photos, notes, photoId, tripId, coverId, onSelect, onClose, reload }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const index = Math.max(0, photos.findIndex((p) => p.id === photoId))
   const photo = photos[index]
@@ -190,6 +191,7 @@ export function Viewer({ photos, photoId, tripId, coverId, onSelect, onClose, re
         </p>
         <p className={s.viewerPlace}>{photo.gps ? '位置來自照片 GPS' : position ? '位置依拍攝時間及軌跡推估' : '照片位置不詳'}</p>
 
+        {notes.has(photo.id) && <p className={s.viewerPlace}>{notes.get(photo.id)}</p>}
         <Caption key={photo.id} photo={photo} reload={reload} />
 
         <div className={s.viewerActions}>
@@ -248,7 +250,7 @@ function FullImage({ photo }: { photo: Photo }) {
   if (failed) return <p className={s.viewerFail}>這張照片讀不出來。</p>
   if (!url) return <Spinner label="照片載入中" />
 
-  return <img ref={(n) => void (n && (img.current = n))} className={s.full} src={url} alt={photoAlt(photo)} draggable={false} />
+  return <img ref={(n) => void (n && (img.current = n))} className={s.full} src={url} alt={photoAlt(photo)} onError={() => setFailed(true)} draggable={false} />
 }
 
 function Caption({ photo, reload }: { photo: Photo; reload: () => Promise<void> }) {
