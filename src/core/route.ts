@@ -92,7 +92,13 @@ export function buildRoute(track: TrackPoint[] | null, photos: Photo[]): Route {
     const route = toRoute('gpx', inTimeOrder(track))
     const shot = photos.flatMap((p) => (p.takenAt === null ? [] : [p.takenAt]))
 
-    return trackTimeTrusted(route, shot) ? route : toRoute('gpx', track.map((p) => ({ ...p, time: null })))
+    if (trackTimeTrusted(route, shot)) {
+      return route
+    }
+
+    // Preserve the reason the clock was discarded without using it for placement or duration.
+    const untimed = toRoute('gpx', track.map(p => ({ ...p, time: null })))
+    return { ...untimed, gpxTimeMismatch: true }
   }
 
   const points = photos

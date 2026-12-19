@@ -1,10 +1,12 @@
 import { ArrowUpDown, MountainSnow, Play, Plus, Search, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { InstallHint, requestPersistentStorage } from '../../pwa'
+import { InstallHint, isIOS, isStandalone, requestPersistentStorage } from '../../pwa'
 import { href, navigate } from '../../router'
-import { getPhotoUrl, listTrips } from '../../storage'
+import { listTrips } from '../../storage'
 import type { Trip } from '../../types'
-import { Button, IconButton, Notice, Screen, Spinner, formatDate, formatDateRange, formatKm, formatMetres } from '../../ui'
+import {
+  Button, IconButton, Notice, PhotoPreview, Screen, Spinner, formatDate, formatDateRange, formatKm, formatMetres,
+} from '../../ui'
 import s from './home.module.css'
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; trips: Trip[] }
@@ -12,37 +14,6 @@ type Load = { status: 'loading' } | { status: 'error'; message: string } | { sta
 function tripDate(trip: Trip): string {
   if (trip.startAt === null) return `建立於 ${formatDate(trip.createdAt, true)}`
   return formatDateRange(trip.startAt, trip.endAt, true)
-}
-
-function useCover(trip: Trip, size: 'full' | 'thumb'): string | undefined {
-  const [url, setUrl] = useState<string>()
-  const photoId = trip.coverPhotoId
-
-  useEffect(() => {
-    if (!photoId) return
-
-    let cancelled = false
-    let made: string | undefined
-
-    getPhotoUrl(photoId, size)
-      .then((next) => {
-        if (cancelled) {
-          if (next) URL.revokeObjectURL(next)
-          return
-        }
-        made = next
-        setUrl(next)
-      })
-      .catch(() => {})
-
-    return () => {
-      cancelled = true
-      if (made) URL.revokeObjectURL(made)
-      setUrl(undefined)
-    }
-  }, [photoId, size])
-
-  return url
 }
 
 function Scene({ seed }: { seed: string }) {
@@ -69,24 +40,16 @@ function Scene({ seed }: { seed: string }) {
   )
 }
 
-function TripCover({ trip, first }: { trip: Trip; first: boolean }) {
-  const url = useCover(trip, first ? 'full' : 'thumb')
+function TripCover({ trip }: { trip: Trip }) {
   const stats = trip.stats
   const playable = stats && stats.distanceM >= 1
 
   return (
     <article className={s.trip}>
       <a className={s.tripLink} href={href({ name: 'trip', id: trip.id })}>
-        <div className={s.cover}>
-          {url ? (
-            <img
-              src={url}
-              alt={`${trip.title}的封面照片`}
-              loading={first ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-          ) : <Scene seed={trip.id} />}
-        </div>
+        <PhotoPreview photoId={trip.coverPhotoId} className={s.cover} alt={`${trip.title}的封面照片`}>
+          <Scene seed={trip.id} />
+        </PhotoPreview>
         <div className={s.details}>
           <h2>{trip.title}</h2>
           <p className={s.date}>{tripDate(trip)}</p>
@@ -154,7 +117,7 @@ function Collection({ trips }: { trips: Trip[] }) {
 
       {matches.length > 0 ? (
         <section className={s.grid} aria-label="我的行程">
-          {matches.map((trip, i) => <TripCover trip={trip} first={i === 0} key={trip.id} />)}
+          {matches.map(trip => <TripCover trip={trip} key={trip.id} />)}
         </section>
       ) : (
         <div className={s.noMatch} role="status">
@@ -250,7 +213,7 @@ export function HomeScreen() {
   }
 
   return (
-    <Screen wide="page" className={s.page}>
+    <Screen wide="page" className={isIOS() && isStandalone() ? `${s.page} ${s.installed}` : s.page}>
       <header className={s.header}>
         <h1 className={s.title}>
           <MountainSnow size={31} aria-hidden="true" />

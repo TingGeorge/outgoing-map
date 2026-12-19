@@ -12,6 +12,7 @@ import { AlertIcon, CheckIcon, CloseIcon, InfoIcon, WarningIcon } from './icons'
 import { getToasts, subscribeToasts, type ToastTone } from './toast'
 import s from './ui.module.css'
 
+export { PhotoPreview } from './PhotoPreview'
 export * from './icons'
 export * from './format'
 export { toast, type ToastTone } from './toast'

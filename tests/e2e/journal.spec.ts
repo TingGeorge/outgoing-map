@@ -1373,3 +1373,35 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await expect(viewer(page).getByText('位置來自照片 GPS')).toBeVisible()
   await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()
 })
+
+test('portrait covers and journal photos use enough pixels on high-density screens', async ({ page }) => {
+  await useFakeKey(page)
+  await page.goto('./#/welcome')
+  await page.evaluate(async storagePath => {
+    const { createTrip, addPhotos } = await import(storagePath)
+    const canvas = document.createElement('canvas')
+    canvas.width = 1152
+    canvas.height = 2048
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg'))
+    if (!blob) {
+      throw new Error('Could not encode portrait')
+    }
+
+    for (const title of ['山頂', '步道']) {
+      const trip = await createTrip({ title })
+      await addPhotos(trip.id, [new File([blob], 'portrait.jpg', { type: blob.type })])
+    }
+  }, STORAGE)
+
+  await page.goto('./')
+  const cards = page.locator('article a')
+  await expect(cards).toHaveCount(2)
+  for (const card of await cards.all()) {
+    await card.scrollIntoViewIfNeeded()
+    await expect.soft(card.locator('img')).toHaveJSProperty('naturalWidth', 1152)
+  }
+
+  await cards.last().click()
+  await photoButtons(page).first().scrollIntoViewIfNeeded()
+  await expect(page.locator('ol img')).toHaveJSProperty('naturalWidth', 1152)
+})

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { fakeImagery } from './helpers'
 
 const fixture = (name: string) => `tests/fixtures/${name}`
 const PHOTOS = ['hehuan-0720-gps.jpg', 'hehuan-0850-gps.jpg', 'hehuan-0926-summit.jpg', 'hehuan-1015-nogps.jpg'].map(fixture)
@@ -402,3 +403,41 @@ test('preview checks all selected photos when only the 61st falls in the GPX tim
   await expect(page.getByText(/這個 GPX 檔的時間和照片的拍攝時間對不上/)).toHaveCount(0)
   await expect(page.getByText(/2026 年 11 月 7 日/)).toBeVisible()
 })
+
+for (const [record, expected] of [
+  ['timed', '依拍攝時間推估位置'],
+  ['earlier', '比軌跡結束晚 6 分 17 秒'],
+  ['untimed', 'GPX 缺少時間，無法推估位置'],
+  ['different day', '照片與 GPX 時間對不上'],
+] as const) {
+  test(`joint import: 3D explains the time match for a distant photo (GPX: ${record})`, async ({ page }) => {
+    await fakeImagery(page)
+    await page.route('https://tile.thunderforest.com/**', route => route.abort())
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+
+    // The JPEG was taken at 07:20:10 UTC+8. None of these points is near its embedded GPS.
+    const date = record === 'different day' ? '2026-11-05' : '2026-11-06'
+    const end = record === 'earlier' ? '23:13:53' : '23:40:00'
+    const point = (lon: number, time: string) => {
+      const stamp = record === 'untimed' ? '' : `<time>${date}T${time}Z</time>`
+      return `<trkpt lat="24.17" lon="${lon}">${stamp}</trkpt>`
+    }
+    const gpx = `<gpx><trk><trkseg>${point(121.35, '23:00:00')}${point(121.36, end)}</trkseg></trk></gpx>`
+
+    await page.goto('./#/new')
+    await gpxInput(page).setInputFiles({ name: 'walk.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) })
+    await photoInput(page).setInputFiles(PHOTOS[0]!)
+    await page.getByRole('button', { name: '建立回憶' }).click()
+    await page.getByRole('button', { name: '看這趟日誌' }).click()
+    await page.getByRole('link', { name: '立體播放' }).click()
+    await expect(page.locator('[data-phase]')).toHaveAttribute('data-phase', 'ready', { timeout: 20_000 })
+
+    const card = page.getByRole('button', { name: '放大這張照片' })
+    if (record === 'timed' || record === 'earlier') {
+      await page.getByRole('button', { name: '下一張照片' }).click()
+    }
+    await expect(card).toContainText('07:20')
+    await expect(card).toContainText(expected)
+    await expect(page.locator('.maplibregl-marker[class*="_stop_"]')).toHaveCount(record === 'timed' ? 1 : 0)
+  })
+}
