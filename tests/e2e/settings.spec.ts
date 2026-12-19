@@ -276,9 +276,18 @@ test('importing: choosing the same file twice at once imports one trip', async (
   const zip = await makeExport(page)
   await page.reload()
 
-  const file = { name: 'a.hiking.zip', mimeType: 'application/zip', buffer: Buffer.from(zip, 'base64') }
-  const input = page.locator('input[type=file]')
-  await Promise.all([input.setInputFiles(file), input.setInputFiles(file).catch(() => {})])
+  // Deliver both changes before navigation can replace the settings picker with the journal's inputs.
+  const input = page.locator('section[aria-label="回憶資料"] input[type=file]')
+  await input.evaluate((picker: HTMLInputElement, base64) => {
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    const selection = new DataTransfer()
+    selection.items.add(new File([bytes], 'a.hiking.zip', { type: 'application/zip' }))
+
+    for (let i = 0; i < 2; i++) {
+      picker.files = selection.files
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  }, zip)
   await expect(page).toHaveURL(/#\/trip\/.+/)
 
   const count = await page.evaluate(async (path) => (await (await import(path)).listTrips()).length, STORAGE)
