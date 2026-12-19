@@ -227,11 +227,33 @@ main.page {
   text-align: center;
 }
 
-@media (hover: hover) {
-  .tripLink:hover img {
-    transform: scale(1.035);
+@media (prefers-reduced-motion: no-preference) {
+  .create,
+  .quickPlay {
+    transition: transform var(--press-duration) var(--ease-out);
   }
 
+  .create:active:not(:focus-visible),
+  .quickPlay:active:not(:focus-visible) {
+    transform: scale(.97);
+  }
+
+  .cover img {
+    animation: cover-in 160ms var(--ease-out);
+  }
+}
+
+@keyframes cover-in {
+  from { opacity: .45; }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tripLink:hover img {
+    transform: scale(1.02);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
   .quickPlay:hover {
     background: var(--color-action);
   }

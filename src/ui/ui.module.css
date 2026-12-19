@@ -12,13 +12,13 @@
 
 @keyframes enter {
   from {
-    opacity: 0;
+    opacity: .8;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .content:not(.bleed) {
-    animation: enter 190ms var(--ease-out);
+    animation: enter 160ms var(--ease-out);
   }
 }
 
@@ -754,6 +754,9 @@
 
 .spinner {
   display: inline-flex;
+
+  /* Short reads often finish before the next frame. Avoid a flash of the ring. */
+  animation: fade-in 140ms var(--ease-out) 180ms backwards;
 }
 
 .ring {
@@ -784,6 +787,7 @@
 }
 
 .progressFill {
+  transition: transform 160ms var(--ease-out);
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--color-leaf);

@@ -74,6 +74,7 @@ export function keepFontsOffline(): void {
       // glyphs. Reapply it while online so the browser loads the actual files.
       if (!hasFaces() && !leaving && navigator.onLine) {
         const replacement = style.cloneNode() as HTMLLinkElement
+        replacement.media = 'all'
         await new Promise<void>((resolve) => {
           replacement.onload = replacement.onerror = () => resolve()
           style.replaceWith(replacement)

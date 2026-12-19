@@ -8,6 +8,16 @@
   -webkit-user-select: none;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .root[data-phase="ready"] > :global(.maplibregl-map) {
+    animation: terrain-in 200ms var(--ease-out);
+  }
+}
+
+@keyframes terrain-in {
+  from { opacity: .55; }
+}
+
 .top {
   position: absolute;
   top: calc(max(var(--safe-top), 12px) + 12px);
@@ -374,7 +384,7 @@
 }
 
 .popOut {
-  animation: pop-out 200ms ease-in both;
+  animation: pop-out 200ms var(--ease-out) both;
 }
 
 @keyframes pop-in {

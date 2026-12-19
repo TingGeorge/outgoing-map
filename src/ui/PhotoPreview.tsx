@@ -12,7 +12,9 @@ type Props = {
 export function PhotoPreview({ photoId, className, alt, aspectRatio, children }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
-  const [src, setSrc] = useState<string>()
+
+  // Only show the illustrated fallback after both copies fail, never between photo loads.
+  const [src, setSrc] = useState<string | null>()
 
   useEffect(() => {
     const node = frame.current
@@ -62,6 +64,9 @@ export function PhotoPreview({ photoId, className, alt, aspectRatio, children }:
         // Keep the current preview if the other copy cannot be read or decoded.
         return undefined
       } finally {
+        if (!cancelled && size === 'full' && !current) {
+          setSrc(null)
+        }
         if (url && url !== current) {
           URL.revokeObjectURL(url)
         }
@@ -108,9 +113,10 @@ export function PhotoPreview({ photoId, className, alt, aspectRatio, children }:
     }
   }, [near, photoId])
 
+  const fallback = !photoId || src === null ? children : null
   return (
     <div ref={frame} className={className} style={{ aspectRatio }}>
-      {src ? <img src={src} alt={alt} decoding="async" /> : children}
+      {src ? <img src={src} alt={alt} decoding="async" /> : fallback}
     </div>
   )
 }
