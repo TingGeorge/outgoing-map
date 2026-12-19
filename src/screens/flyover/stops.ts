@@ -1,24 +1,23 @@
-import { nearestOnRoute, SNAP_TO_ROUTE_M } from '../../core'
+import { photoPin } from '../../core'
 import type { Photo, PhotoGps, Route } from '../../types'
 
 export type FlightStop = Photo & {
   takenAt: number
   pin: PhotoGps | null
-  unmappedReason?: string
+  locationNote: string
   routeDistanceM: number
 }
 
 export function flightStops(route: Route, photos: Photo[]): FlightStop[] {
   const stops = photos.flatMap((photo): FlightStop[] => {
     if (photo.takenAt === null) return []
-    const near = photo.gps && nearestOnRoute(route, photo.gps)
-    const pin = near && near.offsetM <= SNAP_TO_ROUTE_M ? photo.gps : null
+    const { pin, note, nearest } = photoPin(route, photo)
     return [{
       ...photo,
       takenAt: photo.takenAt,
       pin,
-      unmappedReason: pin ? undefined : photo.gps ? '拍攝地點在路線外' : '缺少地點資訊',
-      routeDistanceM: pin && near ? (photo.placement.source === 'none' ? near.routeDistanceM : photo.placement.routeDistanceM) : Infinity,
+      locationNote: note,
+      routeDistanceM: photo.placement.source === 'none' ? (nearest?.routeDistanceM ?? Infinity) : photo.placement.routeDistanceM,
     }]
   }).sort((a, b) => {
     if (a.takenAt !== b.takenAt) return a.takenAt - b.takenAt

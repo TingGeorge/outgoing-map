@@ -127,7 +127,7 @@ function PhotoPop({ photo, onOpen, multiDay }: { photo: Photo; onOpen: () => voi
         alt={photo.caption || '沿途的照片'}
         src={url}
         caption={photo.caption || undefined}
-        meta={<>{flightClock(photo.takenAt, multiDay)}{photo.unmappedReason && <>　未標在地圖上（{photo.unmappedReason}）</>}</>}
+        meta={<>{flightClock(photo.takenAt, multiDay)}{photo.locationNote && '　' + photo.locationNote}</>}
         tilt={0}
       />
     </button>
@@ -391,7 +391,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         stops: data.stops.map((p) => ({
           caption: p.caption,
           meta: flightClock(p.takenAt, multiDay),
-          unmappedReason: p.unmappedReason,
+          locationNote: p.locationNote,
           url: async () => (await getPhotoUrl(p.id, 'full')) ?? getPhotoUrl(p.id, 'thumb'),
         })),
         attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],

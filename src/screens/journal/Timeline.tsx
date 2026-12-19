@@ -136,7 +136,7 @@ function Body({ item, note, loop, tilt, onOpen }: { item: TimelineItem; note?: s
 
 function PhotoCard({ photo, note, tilt, onOpen }: { photo: Photo; note?: string; tilt: number; onOpen: (id: string) => void }) {
   const alt = photoAlt(photo)
-  const missing = [photo.takenAt === null && '拍攝時間不詳', !photo.gps && (photo.placement.source === 'track' ? '依時間推估位置' : '缺少地點資訊'), note].filter(Boolean).join('・')
+  const missing = [photo.takenAt === null && '拍攝時間不詳', !photo.gps && !note && (photo.placement.source === 'track' ? '依時間推估位置' : '缺少地點資訊'), note].filter(Boolean).join('・')
 
   return (
     <div className={s.photoCard}>

@@ -1366,7 +1366,9 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await map.getByRole('button', { name: '顯示全部照片位置' }).click()
   await expect(map.getByRole('button', { name: /^打開照片/ }).first()).toBeVisible()
   await map.getByRole('button', { name: '看完整路線' }).click()
-  await expect(map.getByRole('button', { name: /^打開照片/ })).toHaveCount(0)
+  // 09:26 is the only fixture inside a recorded segment. 08:50 falls in the gap.
+  await expect(map.getByRole('button', { name: /^打開照片/ })).toHaveCount(1)
+  await expect(map.locator('button[data-estimated]')).toHaveAccessibleDescription('依拍攝時間推估位置')
   await photoButtons(page).nth(1).click()
   await expect(viewer(page).getByText('位置來自照片 GPS')).toBeVisible()
   await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()

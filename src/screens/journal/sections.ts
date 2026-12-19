@@ -1,5 +1,5 @@
 import { formatKm, formatMetres } from '../../ui/format'
-import { isRouteGap, nearestOnRoute, SNAP_TO_ROUTE_M } from '../../core'
+import { isRouteGap, photoPin, SNAP_TO_ROUTE_M } from '../../core'
 import type { Photo, Route, RoutePoint } from '../../types'
 
 export function routeSections(route: Route): RoutePoint[][] {
@@ -28,14 +28,18 @@ export function recordingGaps(route: Route) {
 export function photoNotes(route: Route, photos: Photo[], gaps: ReturnType<typeof recordingGaps>) {
   const notes = new Map<string, string>()
   if (route.source !== 'gpx') return notes
-  for (const { id, gps, takenAt } of photos) {
+  for (const photo of photos) {
+    const { id, gps, takenAt } = photo
     const details = []
     if (takenAt !== null && route.startAt !== null && takenAt < route.startAt) details.push('開始記錄前拍攝')
     if (takenAt !== null && route.endAt !== null && takenAt > route.endAt) details.push('結束記錄後拍攝')
     if (takenAt !== null && gaps.some(({ start, end }) => start !== null && end !== null && start < takenAt && takenAt < end)) {
       details.push('拍攝時沒有軌跡記錄')
     }
-    const near = gps && nearestOnRoute(route, gps)
+    const { nearest: near, estimated } = photoPin(route, photo)
+    if (estimated && gps) {
+      details.push('依拍攝時間推估位置')
+    }
     if (near && near.offsetM > SNAP_TO_ROUTE_M) {
       const distance = near.offsetM < 1000 ? `${formatMetres(near.offsetM)} 公尺` : `${formatKm(near.offsetM)} 公里`
       details.push(`照片 GPS 距路線約 ${distance}`)

@@ -365,6 +365,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
 
       {viewing !== null && (
         <Viewer
+          route={route}
           photos={ordered}
           notes={notes}
           photoId={viewing}

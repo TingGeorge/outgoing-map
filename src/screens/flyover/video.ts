@@ -60,7 +60,7 @@ export function videoSeconds(flightSeconds: number, speed: number): number {
 export interface VideoStop {
   caption: string
   meta?: string
-  unmappedReason?: string
+  locationNote: string
   url: () => Promise<string | undefined>
 }
 
@@ -309,7 +309,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const stop = overlay.stops[index]!
     const { width, height } = c.canvas
     const pad = 6 * k
-    const textHeight = ((stop.caption ? 22 : 0) + (stop.meta ? 20 : 0) + (stop.unmappedReason ? 18 : 0)) * k
+    const textHeight = ((stop.caption ? 22 : 0) + (stop.meta ? 20 : 0) + (stop.locationNote ? 18 : 0)) * k
 
     // Keep the whole image between the title and credits, even for a portrait shot in a landscape movie.
     const top = 88 * k
@@ -347,15 +347,8 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       c.font = `500 ${13 * k}px ${body}`
       baseline += 18 * k
       c.fillText(stop.meta, width / 2, baseline, maxText)
-      if (stop.unmappedReason) {
-        baseline += 17 * k
-        const note = '未標在地圖上'
-        const reason = `（${stop.unmappedReason}）`
-        const split = (width + c.measureText(note).width - c.measureText(reason).width) / 2
-        c.textAlign = 'right'
-        c.fillText(note, split, baseline)
-        c.textAlign = 'left'
-        c.fillText(reason, split, baseline)
+      if (stop.locationNote) {
+        c.fillText(stop.locationNote, width / 2, baseline + 17 * k, maxText)
       }
     }
     c.restore()

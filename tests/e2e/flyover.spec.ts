@@ -199,7 +199,7 @@ test('with a GPX whose times are not real, the clock shows only the shown photo\
   await expect(clock).toHaveText('07:20')
 })
 
-test('keeps the hiker on screen while dated photos without a route pin appear in time order', async ({ page }) => {
+test('labels estimated pins while retaining time order and the original GPS', async ({ page }) => {
   await fakeImagery(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'f'.repeat(32)))
@@ -229,21 +229,21 @@ test('keeps the hiker on screen while dated photos without a route pin appear in
   const hiker = page.locator('.maplibregl-marker[class*="_hiker_"]')
   const leader = page.locator('svg[class*="leaderLayer"] path')
   const next = page.getByRole('button', { name: '下一張照片' })
-  await expect(pin).toHaveCount(1)
+  await expect(pin).toHaveCount(3)
   for (const [i, [time, note]] of [
-    ['12:10', '未標在地圖上（缺少地點資訊）'],
+    ['12:10', '依拍攝時間推估位置'],
     ['12:15', 'ontrack'],
-    ['12:30', '未標在地圖上（拍攝地點在路線外）'],
+    ['12:30', '依拍攝時間推估位置'],
   ].entries()) {
     await next.click()
     await expect(page.getByText(`第 ${i + 1} 張，共 3 張`)).toBeVisible()
     await expect(popup(page)).toContainText(time!)
     await expect(popup(page)).toContainText(note!)
     await expect(hiker).toBeInViewport()
-    if (i === 1) await expect(leader).not.toHaveAttribute('d', '')
-    else await expect(leader).toHaveAttribute('d', '')
+    await expect(leader).not.toHaveAttribute('d', '')
   }
-  await expect(page.locator('[class*="_pill_"]')).toHaveText('12:30海拔 777 公尺')
+  // The time lies halfway between GPX points at 100 and 150 m. The remote fix is at 777 m.
+  await expect(page.locator('[class*="_pill_"]')).toHaveText('12:30海拔 125 公尺')
   await expect(next).toBeDisabled()
 })
 
@@ -576,7 +576,7 @@ test('export as video records the whole flight and offers the file', async ({ pa
   expect(size[1]).toBeLessThanOrEqual(1920)
   expect(await recording.evaluate(r => Math.max(...r.photoWidths))).toBeGreaterThan(0.75)
   expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
-  expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
+  expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['依拍攝時間推估位置']))
 
   const download = page.waitForEvent('download')
   await done.getByRole('button', { name: /^下載/ }).last().click()

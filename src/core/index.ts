@@ -17,4 +17,4 @@ export {
   trackTimeTrusted,
 } from './route'
 
-export { SNAP_TO_ROUTE_M, buildTimeline, photoPosition, placePhotos } from './timeline'
+export { SNAP_TO_ROUTE_M, buildTimeline, photoPin, photoPosition, placePhotos } from './timeline'
