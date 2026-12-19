@@ -1197,7 +1197,7 @@ test.describe('keyboard', () => {
     await expect(page.getByLabel('這趟的名字')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(edit).toBeFocused()
-    expect(await overlayLevel(page)).toBe(0)
+    await expect.poll(() => overlayLevel(page)).toBe(0)
   })
 })
 
