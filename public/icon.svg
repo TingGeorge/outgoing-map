@@ -1,15 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#F6EBD3"/>
-      <stop offset="1" stop-color="#F7E3CC"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#sky)"/>
-  <circle cx="338" cy="196" r="58" fill="#F3C48D"/>
-  <path d="M0 330 L120 238 L196 296 L300 214 L420 300 L512 262 V512 H0 Z" fill="#A9BF8E"/>
-  <path d="M0 400 L150 292 L240 352 L350 262 L512 380 V512 H0 Z" fill="#5E7F4F"/>
-  <path d="M0 470 L130 380 L250 440 L380 340 L512 430 V512 H0 Z" fill="#24352C"/>
-  <path d="M175 432 C215 424 240 430 266 400 C292 368 330 380 372 346" fill="none" stroke="#B84A22" stroke-width="20" stroke-linecap="round" stroke-dasharray="1 40"/>
-  <circle cx="378" cy="342" r="20" fill="#B84A22"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 32 32"
+     fill="none" stroke="#18271A" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <!-- MountainSnow from lucide-react.
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+  -->
+  <rect x="-4" y="-4" width="32" height="32" stroke="none" fill="#99EF73" />
+  <path d="m4.557 12.585 3.161 3.1a1 1 0 0 0 1.475-.082l1.835-2.248a1 1 0 0 1 1.49-.068l1.407 1.438a1 1 0 0 0 1.347.076l3.821-3.114" />
+  <path d="M9.895 2.553a1 1 0 0 0-1.777-.021l-.06.135-6 17A1 1 0 0 0 3.001 21h18a1 1 0 0 0 .941-1.336l-5-14a1 1 0 0 0-1.717-.296l-1.208 1.993a1 1 0 0 1-1.752-.067z" />
 </svg>
