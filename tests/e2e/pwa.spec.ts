@@ -26,8 +26,8 @@ async function createTrip(page: Page) {
   return page.url()
 }
 
-test('manifest has the install fields and its icons resolve', async ({ page, request }) => {
-  await page.goto('')
+test('install icons decode at their declared sizes offline, including the iPhone icon', async ({ page, request }) => {
+  await controlled(page)
 
   const href = await page.locator('link[rel="manifest"]').getAttribute('href')
   const url = new URL(href!, page.url()).href
@@ -51,7 +51,20 @@ test('manifest has the install fields and its icons resolve', async ({ page, req
     expect(res.headers()['content-type']).toContain('image/png')
   }
 
-  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1)
+  const touch = page.locator('link[rel="apple-touch-icon"]')
+  await expect(touch).toHaveAttribute('sizes', '180x180')
+  const appleIcon = { src: await touch.getAttribute('href'), sizes: '180x180' }
+  await page.context().setOffline(true)
+
+  for (const icon of [...manifest.icons, appleIcon]) {
+    const size = await page.evaluate(async src => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return `${image.naturalWidth}x${image.naturalHeight}`
+    }, new URL(icon.src, url).href)
+    expect(size).toBe(icon.sizes)
+  }
 })
 
 test('service worker precaches every chunk, so each screen and the map library open offline', async ({ page, context }) => {
