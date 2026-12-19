@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { mapContainer } from '../../map/maplibre'
 import { NLSC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from '../../map/sources'
 import { goBack } from '../../router'
@@ -19,6 +19,8 @@ import {
   ShareIcon,
   Spinner,
   VideoIcon,
+  calendarDate,
+  dayNumber,
   formatDateRange,
   formatKm,
   formatMetres,
@@ -103,17 +105,30 @@ function profileShape(data: FlightData) {
   return { ys, line, area: `${line} L${W} ${H} L0 ${H} Z` }
 }
 
-function PhotoPop({ photo, index, onOpen }: { photo: Photo; index: number; onOpen: () => void }) {
+function flightClock(ms: number, multiDay: boolean) {
+  if (!multiDay) return formatTime(ms)
+  const { month, day } = calendarDate(ms)
+  return `${month}/${day} ${formatTime(ms)}`
+}
+
+function PhotoPop({ photo, onOpen, multiDay }: { photo: Photo; onOpen: () => void; multiDay: boolean }) {
   const url = usePhotoUrl(photo.id)
 
   return (
-    <button type="button" className={s.pop} aria-label="放大這張照片" data-photo-id={photo.id} onClick={onOpen}>
+    <button
+      type="button"
+      className={s.pop}
+      aria-label="放大這張照片"
+      style={{ '--shot-ratio': (photo.width || 4) / (photo.height || 3) } as CSSProperties}
+      data-photo-id={photo.id}
+      onClick={onOpen}
+    >
       <Polaroid
         alt={photo.caption || '沿途的照片'}
         src={url}
         caption={photo.caption || undefined}
-        meta={<>{formatTime(photo.takenAt)}{photo.unmappedReason && <><br />未標在地圖上<br />（{photo.unmappedReason}）</>}</>}
-        tilt={index % 2 ? 3 : -3}
+        meta={<>{flightClock(photo.takenAt, multiDay)}{photo.unmappedReason && <>　未標在地圖上（{photo.unmappedReason}）</>}</>}
+        tilt={0}
       />
     </button>
   )
@@ -194,7 +209,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const leaderRef = useRef<SVGPathElement>(null)
   const engine = useRef<Flight | null>(null)
   const fractionRef = useRef(0)
-  const drag = useRef<{ resume: boolean } | null>(null)
+  const drag = useRef<{ resume: boolean; atEnd: boolean } | null>(null)
   const recBarRef = useRef<HTMLDivElement>(null)
   const exportRef = useRef<HTMLButtonElement>(null)
   const lastVideo = useRef<NonNullable<Video>['phase']>(undefined)
@@ -202,9 +217,30 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const recordingRef = useRef(false)
   const recording = useRef<VideoRecording | null>(null)
   const format = useMemo(videoFormat, [])
+  const multiDay = useMemo(() => {
+    if (!data) return false
+    const dates = [data.trip.startAt, data.trip.endAt, ...data.stops.map(p => p.takenAt)]
+    return new Set(dates.filter(t => t !== null).map(dayNumber)).size > 1
+  }, [data])
   const recordingNow = video?.phase === 'recording'
 
   const shape = useMemo(() => (data ? profileShape(data) : null), [data])
+
+  useEffect(() => {
+    const card = cardRef.current
+    const root = card?.parentElement
+    if (!card || !root) return
+    // Re-read the controls after layout. The engine resizes the map on window resize first.
+    const size = () => {
+      root.style.setProperty('--card-top', `${card.getBoundingClientRect().top}px`)
+      engine.current?.relayout()
+    }
+    const observer = new ResizeObserver(size)
+    observer.observe(root)
+    observer.observe(card)
+    size()
+    return () => observer.disconnect()
+  }, [data, recordingNow])
   const clipId = `flight-clip-${attempt}`
   const close = () => goBack({ name: 'trip', id: tripId })
 
@@ -254,7 +290,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         const minute = steps.minute
         if (!Object.is(minute, last.minute) && clockRef.current) {
           last.minute = minute
-          clockRef.current.textContent = Number.isNaN(minute) ? '' : formatTime(minute)
+          clockRef.current.textContent = Number.isNaN(minute) ? '' : flightClock(minute, multiDay)
           clockRef.current.parentElement!.hidden = Number.isNaN(minute)
         }
 
@@ -264,7 +300,9 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         }
 
         const x = Math.round(info.fraction * W * 2) / 2
-        if (x !== last.x) {
+        if (!sliderRef.current) {
+          last.x = last.percent = last.distanceM = -1
+        } else if (x !== last.x) {
           last.x = x
           clipRef.current?.setAttribute('width', String(x))
           knobRef.current?.setAttribute('cx', String(x))
@@ -296,6 +334,12 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         pointer.pop = pop
         pointer.x = info.stopX
         pointer.y = info.stopY
+
+        // A projected GPS point can be off screen or hidden under the controls.
+        const target = document.elementFromPoint(info.stopX, info.stopY)
+        if (!mapRef.current?.contains(target)) {
+          return leader.setAttribute('d', '')
+        }
 
         const box = pop.getBoundingClientRect()
         const ax = box.left + box.width * 0.55
@@ -346,9 +390,9 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         subtitle: formatDateRange(data.trip.startAt, data.trip.endAt),
         stops: data.stops.map((p) => ({
           caption: p.caption,
-          meta: formatTime(p.takenAt),
+          meta: flightClock(p.takenAt, multiDay),
           unmappedReason: p.unmappedReason,
-          url: () => getPhotoUrl(p.id, 'thumb'),
+          url: async () => (await getPhotoUrl(p.id, 'full')) ?? getPhotoUrl(p.id, 'thumb'),
         })),
         attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],
         status: (info) => `已走 ${formatKm(info.distanceM)} 公里${Number.isNaN(info.eleM) ? '' : `・海拔 ${formatMetres(info.eleM)} 公尺`}`,
@@ -432,7 +476,15 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
 
   const seekAt = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
-    engine.current?.seek((e.clientX - box.left) / box.width)
+    if (!box.width) return
+    const fraction = (e.clientX - box.left) / box.width
+    if (drag.current) drag.current.atEnd = fraction >= 1
+    engine.current?.seek(fraction)
+  }
+
+  const finishDrag = () => {
+    if (drag.current?.resume && !drag.current.atEnd) engine.current?.play()
+    drag.current = null
   }
 
   const onSliderKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -531,7 +583,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
                 if (leaving) setShownPhoto(-1)
               }}
             >
-              <PhotoPop key={photo.id} photo={photo} index={shownPhoto} onOpen={openPhoto} />
+              <PhotoPop key={photo.id} photo={photo} onOpen={openPhoto} multiDay={multiDay} />
             </div>
           )}
         </>
@@ -585,18 +637,14 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
             onKeyDown={onSliderKey}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
-              drag.current = { resume: engine.current?.playing() ?? false }
+              drag.current = { resume: engine.current?.playing() ?? false, atEnd: false }
               engine.current?.pause()
               seekAt(e)
             }}
             onPointerMove={(e) => drag.current && seekAt(e)}
-            onPointerUp={() => {
-              if (drag.current?.resume) engine.current?.play()
-              drag.current = null
-            }}
-            onPointerCancel={() => {
-              drag.current = null
-            }}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+            onLostPointerCapture={finishDrag}
           >
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
               <defs>
@@ -691,7 +739,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
             </>
           }
         >
-          <p>會從頭播放一次，同時錄成影片，可以存下來或分享給朋友。錄影時請停在這個畫面。</p>
+          <p>會從頭播放一次，同時錄成影片，可以存下來或分享給朋友。錄影時請停在這個畫面，保持螢幕方向不變。</p>
           <fieldset className={s.speeds}>
             <legend>影片速度</legend>
             {SPEEDS.map((n) => (

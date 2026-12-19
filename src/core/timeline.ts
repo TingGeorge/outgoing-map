@@ -43,8 +43,15 @@ function alongRoute(route: Route, photos: Photo[], anchors: { time: number; d: n
   const out = new Map<Photo, NearestOnRoute>()
   const nearest = new Map<Photo, NearestOnRoute>()
 
+  const vertices = route.source === 'photos'
+    ? new Map(route.points.map(v => [`${v.time},${v.lat},${v.lon}`, v]))
+    : null
   for (const p of photos) {
-    const hit = nearestOnRoute(route, p.gps!)
+    // At a loop closure the same location occurs twice. Prefer the vertex that this shot created.
+    const vertex = vertices && p.takenAt !== null
+      ? vertices.get(`${p.takenAt},${p.gps!.lat},${p.gps!.lon}`)
+      : null
+    const hit = vertex ? { routeDistanceM: vertex.distanceM, offsetM: 0, point: vertex } : nearestOnRoute(route, p.gps!)
     if (hit) nearest.set(p, hit)
     if (hit && (p.takenAt === null || route.source !== 'gpx')) out.set(p, hit)
   }
@@ -138,7 +145,8 @@ const RANK = { start: 0, poi: 1, photo: 2, end: 3 } as const
 export function buildTimeline(route: Route, photos: Photo[], pois: PoiOnRoute[]): TimelineItem[] {
   const items: TimelineItem[] = []
   const first = sampleAtDistance(route, 0)
-  const last = sampleAtDistance(route, route.totalDistanceM)
+  const end = route.points.at(-1)
+  const last = end && { ...end, time: route.endAt }
 
   if (first) items.push({ kind: 'start', time: first.time, routeDistanceM: 0, point: first })
 

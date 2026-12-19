@@ -88,6 +88,9 @@ test('photo pipeline, duplicates, failures, export and import in a real browser'
       const zip = await storage.exportTrip(trip.id)
       const imported = await storage.importTrip(zip)
       const importedPhotos = await storage.listPhotos(imported.id)
+      const originalBytes = new Uint8Array(await big.arrayBuffer())
+      const restored = importedPhotos.find((p: { fileName: string }) => p.fileName === big.name)
+      const restoredBytes = new Uint8Array(await (await storage.getPhotoBlob(restored.id, 'full')).arrayBuffer())
       const importedThumb = await decode(await storage.getPhotoBlob(importedPhotos[0].id, 'thumb'))
 
       return {
@@ -103,6 +106,7 @@ test('photo pipeline, duplicates, failures, export and import in a real browser'
         imported,
         importedPhotos,
         importedThumb,
+        preserved: restoredBytes.length === originalBytes.length && restoredBytes.every((v, i) => v === originalBytes[i]),
         tripCount: (await storage.listTrips()).length,
       }
     },
@@ -125,16 +129,16 @@ test('photo pipeline, duplicates, failures, export and import in a real browser'
   expect(photo('IMG_4032.JPG').placement).toEqual({ source: 'none' })
 
   expect(photo('hehuan-0720-gps.jpg')).toMatchObject({ width: 480, height: 360 })
-  expect(photo('IMG_4032.JPG')).toMatchObject({ width: 2048, height: 1536 })
-  expect(r.sizes['IMG_4032.JPG']).toMatchObject({ fullDim: [2048, 1536], thumbDim: [480, 360] })
+  expect(photo('IMG_4032.JPG')).toMatchObject({ width: 4032, height: 3024 })
+  expect(r.sizes['IMG_4032.JPG']).toMatchObject({ fullDim: [4032, 3024], thumbDim: [960, 720] })
   expect(r.sizes['hehuan-0720-gps.jpg']).toMatchObject({ fullDim: [480, 360], thumbDim: [480, 360] })
 
   for (const s of Object.values(r.sizes)) {
     expect(s.full).toBeLessThan(1_500_000)
     expect(s.thumb).toBeGreaterThan(0)
     expect(s.thumb).toBeLessThan(150_000)
-    expect(Math.max(...s.fullDim)).toBeLessThanOrEqual(2048)
-    expect(Math.max(...s.thumbDim)).toBeLessThanOrEqual(480)
+    expect(Math.max(...s.fullDim)).toBeLessThanOrEqual(4096)
+    expect(Math.max(...s.thumbDim)).toBeLessThanOrEqual(960)
   }
 
   expect(photo('orientation-6.jpg')).toMatchObject({ width: 32, height: 64 })
@@ -144,6 +148,7 @@ test('photo pipeline, duplicates, failures, export and import in a real browser'
   expect(r.rotated.bottom[2]).toBeGreaterThan(200)
   expect(r.rotated.bottom[0]).toBeLessThan(60)
 
+  expect(r.preserved).toBe(true)
   expect(r.imgLoaded).toBe(true)
   expect(r.trip).toMatchObject({ photoCount: 6, hasTrack: true, startAt: Date.UTC(2026, 10, 6, 22, 40) })
   expect(r.trip.coverPhotoId).toBe(photo('hehuan-0720-gps.jpg').id)
@@ -155,7 +160,7 @@ test('photo pipeline, duplicates, failures, export and import in a real browser'
   const strip = ({ id: _i, tripId: _t, ...rest }: Record<string, unknown>) => rest
   expect(r.importedPhotos.map(strip)).toEqual(r.photos.map(strip))
   expect(r.importedPhotos.some((p: { id: string }) => r.photos.some((q: { id: string }) => q.id === p.id))).toBe(false)
-  expect(Math.max(r.importedThumb.width, r.importedThumb.height)).toBeLessThanOrEqual(480)
+  expect(Math.max(r.importedThumb.width, r.importedThumb.height)).toBeLessThanOrEqual(960)
   expect(r.tripCount).toBe(2)
 })
 
@@ -402,4 +407,33 @@ test('storage full: photo import, track save and zip import fail in Chinese and 
 
   const full = '裝置的儲存空間不足，請刪除一些照片或回憶後再試'
   expect(r).toEqual({ photoFull: full, trackFull: full, importFull: full, photos: ['small.jpg'], track: null, same: true, tripsAdded: 0, stillWorks: 'ok' })
+})
+
+test('an oversized transparent panorama keeps its proportions and a white backdrop at both sizes', async ({ page }) => {
+  await open(page)
+  const sizes = await page.evaluate(async (path) => {
+    const storage = await import(path)
+    const trip = await storage.createTrip({ title: '全景' })
+    const canvas = document.createElement('canvas')
+    canvas.width = 5120
+    canvas.height = 640
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, 2560, 640)
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), 'image/png'))
+    await storage.addPhotos(trip.id, [new File([blob], 'panorama.png', { type: blob.type })])
+    const [photo] = await storage.listPhotos(trip.id)
+    const sizes = []
+    for (const size of ['full', 'thumb']) {
+      const bitmap = await createImageBitmap(await storage.getPhotoBlob(photo.id, size))
+      canvas.width = 2
+      canvas.height = 1
+      ctx.drawImage(bitmap, 0, 0, 2, 1)
+      const pixels = ctx.getImageData(0, 0, 2, 1).data
+      sizes.push([bitmap.width, bitmap.height, pixels[0]! < 10, pixels[4]! > 245])
+      bitmap.close()
+    }
+    return sizes
+  }, STORAGE)
+  expect(sizes).toEqual([[4096, 512, true, true], [960, 120, true, true]])
 })

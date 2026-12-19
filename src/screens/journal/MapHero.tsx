@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { GeoJSONSource, Map as MlMap, Marker } from 'maplibre-gl'
-import { distanceM, photoPosition, sampleAtDistance } from '../../core'
+import { distanceM, nearestOnRoute, photoPosition, sampleAtDistance, SNAP_TO_ROUTE_M } from '../../core'
 import { getKey, validateKey } from '../../key'
 import { loadMapLibre, mapContainer, type MapLibre } from '../../map/maplibre'
 import { flatStyle, routeLayers } from '../../map/sources'
 import { getPhotoUrl } from '../../storage'
 import type { LatLon, Photo, PoiOnRoute, Route } from '../../types'
-import { Button, CloseIcon, ExpandIcon, IconButton, Notice, formatMetres } from '../../ui'
+import { CloseIcon, ExpandIcon, IconButton, Notice, Spinner, formatMetres } from '../../ui'
 import { photoAlt } from './text'
 import { routeSections } from './sections'
 import { release } from './urls'
 import s from './journal.module.css'
 
-type Problem = 'load' | 'webgl' | 'key' | 'offline'
+export type Problem = 'load' | 'webgl' | 'key' | 'offline'
 
 export type Scrub = (distanceM: number | null) => void
 
@@ -26,6 +26,8 @@ interface Props {
   onOpenPhoto: (id: string) => void
   scrub: RefObject<Scrub | null>
   controls: ReactNode
+  unavailable: boolean
+  onProblem: (problem: Problem | null) => void
 }
 
 const ROUTE_SOURCE = 'route'
@@ -39,14 +41,17 @@ const LOCALE = {
 function padding(expanded: boolean, map?: MlMap) {
   const attribution = map?.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-attrib')?.offsetHeight ?? 0
 
+  const area = map?.getContainer().parentElement
+  const button = area?.querySelector<HTMLElement>(`.${s.fitPhotos}`) ?? area?.querySelector<HTMLElement>(`.${s.controls}`)
+  const top = button && area ? Math.min(button.offsetTop + button.offsetHeight + 28, area.clientHeight * 0.46) : 96
   return expanded
-    ? { top: 100, bottom: Math.max(64, attribution + 30), left: 64, right: 64 }
-    : { top: 96, bottom: Math.max(76, attribution + 62), left: 52, right: 52 }
+    ? { top, bottom: Math.max(64, attribution + 30), left: 64, right: 64 }
+    : { top, bottom: Math.max(76, attribution + 62), left: 52, right: 52 }
 }
 
 type Bounds = [west: number, south: number, east: number, north: number]
 
-function bounds(route: Route, photos: Photo[]): Bounds {
+function bounds(route: Route, photos: Photo[], all: boolean): Bounds {
   const area: Bounds = [Infinity, Infinity, -Infinity, -Infinity]
   const extend = ({ lon, lat }: LatLon) => {
     area[0] = Math.min(area[0], lon)
@@ -56,9 +61,11 @@ function bounds(route: Route, photos: Photo[]): Bounds {
   }
 
   route.points.forEach(extend)
+  // A photo taken back home should not shrink a hike to a dot.
   for (const photo of photos) {
     const at = photoPosition(photo)
-    if (at) extend(at)
+    if (!at) continue
+    if (all || !route.points.length || !photo.gps || (nearestOnRoute(route, at)?.offsetM ?? Infinity) <= SNAP_TO_ROUTE_M) extend(at)
   }
   return area
 }
@@ -82,6 +89,7 @@ interface Entry {
   box: HTMLElement
   badge?: HTMLElement
   flip?: boolean
+  load?: () => void
 }
 
 const PLACES = [s.flipped, s.toLeft, s.toRight].filter((c): c is string => !!c)
@@ -98,7 +106,7 @@ function thin(entries: Entry[], blockers: DOMRect[], area?: DOMRect) {
 
   const outside = area && { rect: area, hidden: 0 }
   const overlap = (r: DOMRect) =>
-    kept.find(({ rect }) => overlaps(r, rect)) ?? (outside && (r.left < area.left || r.right > area.right || r.top < area.top) ? outside : undefined)
+    kept.find(({ rect }) => overlaps(r, rect)) ?? (outside && (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) ? outside : undefined)
 
   for (const entry of entries) {
     const places = entry.flip ? PLACES : []
@@ -114,6 +122,7 @@ function thin(entries: Entry[], blockers: DOMRect[], area?: DOMRect) {
     }
 
     if (!hit) {
+      entry.load?.()
       kept.push({ rect: r!, entry, hidden: 0 })
       continue
     }
@@ -133,22 +142,55 @@ function thin(entries: Entry[], blockers: DOMRect[], area?: DOMRect) {
 function chrome(section: Element | null | undefined): DOMRect[] {
   if (!section) return []
 
-  const nodes = section.querySelectorAll(`.${s.controls} button, .${s.controls} a, .${s.expand}, .maplibregl-ctrl-attrib`)
+  const nodes = section.querySelectorAll(`.${s.controls} button, .${s.controls} a, .${s.expand}, .${s.fitPhotos}, .maplibregl-ctrl-attrib`)
   return Array.from(nodes, (n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
 }
 
-export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, onOpenPhoto, scrub, controls }: Props) {
+// Keep the recorded sections visible while the GPU is busy or WebGL isn't available.
+function RoutePreview({ route, area, loading }: { route: Route; area: Bounds; loading: boolean }) {
+  const trace = useMemo(() => {
+    const [west, south, east, north] = area
+    const cos = Math.cos(((south + north) / 2) * Math.PI / 180)
+    const scale = 1000 / Math.max((east - west) * cos, north - south, 1e-8)
+    const width = Math.max(1, (east - west) * cos * scale)
+    const height = Math.max(1, (north - south) * scale)
+    const lines = routeSections(route).filter(section => section.length > 1).map((section) => {
+      const step = Math.max(1, Math.ceil(section.length / 2000))
+      return section.filter((_, i) => i % step === 0 || i === section.length - 1)
+        .map(p => `${Math.round((p.lon - west) * cos * scale)},${Math.round((north - p.lat) * scale)}`).join(' ')
+    })
+    return { width, height, lines }
+  }, [route, area])
+
+  return (
+    <div className={s.loadingMap}>
+      {trace.lines.length > 0 && (
+        <svg role="img" aria-label="路線預覽" viewBox={`0 0 ${trace.width} ${trace.height}`}>
+          {trace.lines.map((points, i) => (
+            <polyline key={i} points={points} vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </svg>
+      )}
+      {loading ? <Spinner label="載入路線地圖" /> : <span>{trace.lines.length ? '路線預覽' : '地圖無法顯示'}</span>}
+    </div>
+  )
+}
+
+export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, onOpenPhoto, scrub, controls, unavailable, onProblem }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<{ map: MlMap; lib: MapLibre } | null>(null)
   const [ready, setReady] = useState(false)
-  const [problem, setProblem] = useState<Problem | null>(null)
+  const [showAll, setShowAll] = useState(false)
 
-  const area = useMemo(() => bounds(route, photos), [route, photos])
+  const hike = useMemo(() => bounds(route, photos, false), [route, photos])
+  const entire = useMemo(() => bounds(route, photos, true), [route, photos])
+  const area = showAll ? entire : hike
   const areaKey = area.join(',')
   const latest = useRef({ route, area, expanded, onOpenPhoto })
   latest.current = { route, area, expanded, onOpenPhoto }
 
   useEffect(() => {
+    onProblem(null)
     let cancelled = false
     let map: MlMap | undefined
     let observer: ResizeObserver | undefined
@@ -159,7 +201,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       try {
         lib = await loadMapLibre()
       } catch {
-        if (!cancelled) setProblem('load')
+        if (!cancelled) onProblem('load')
         return
       }
 
@@ -182,7 +224,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
           fitBoundsOptions: { padding: padding(false), maxZoom: 16 },
         })
       } catch {
-        setProblem('webgl')
+        onProblem('webgl')
         return
       }
 
@@ -197,16 +239,21 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
         if (cancelled || checked || (e as { sourceId?: string }).sourceId !== 'outdoors') return
         checked = true
 
+        // Let the local route render before probing the tile server again.
         setTimeout(() => {
           if (cancelled) return
-
           void validateKey(key).then((result) => {
-            if (!cancelled && result !== 'valid') setProblem(result === 'invalid' ? 'key' : 'offline')
+            if (!cancelled && result !== 'valid') onProblem(result === 'invalid' ? 'key' : 'offline')
           })
         }, 1000)
       })
 
-      m.on('load', () => {
+      m.on('webglcontextlost', () => !cancelled && onProblem('webgl'))
+      m.on('webglcontextrestored', () => !cancelled && onProblem(null))
+
+      // Local geometry and photo pins must not wait for remote raster requests.
+      m.once('style.load', () => {
+        if (cancelled) return
         m.addSource(ROUTE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
         for (const layer of routeLayers(ROUTE_SOURCE)) m.addLayer(layer)
 
@@ -214,7 +261,10 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
         setReady(true)
       })
 
-      observer = new ResizeObserver(() => m.resize())
+      observer = new ResizeObserver(() => {
+        m.resize()
+        if (mapRef.current) fit(m, latest.current.area, latest.current.expanded)
+      })
       observer.observe(container.current)
     })()
 
@@ -226,22 +276,17 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     }
   }, [])
 
-  const routeKey = `${route.points.length}:${route.totalDistanceM}`
-
   useEffect(() => {
     const current = mapRef.current
     if (!ready || !current) return
 
-    const lines = routeSections(route).map((section) => section.map((p) => [p.lon, p.lat]))
+    const lines = routeSections(route).filter(section => section.length > 1).map((section) => section.map((p) => [p.lon, p.lat]))
     const source = current.map.getSource(ROUTE_SOURCE) as GeoJSONSource | undefined
     const geometry = lines.length > 1 ? ({ type: 'MultiLineString', coordinates: lines } as const) : ({ type: 'LineString', coordinates: lines[0] ?? [] } as const)
-    source?.setData({ type: 'Feature', properties: {}, geometry })
+    source?.setData(lines.length ? { type: 'Feature', properties: {}, geometry } : { type: 'FeatureCollection', features: [] })
 
     fit(current.map, latest.current.area, latest.current.expanded)
-  }, [ready, routeKey, areaKey])
-
-  const photoKey = photos.map((p) => `${p.id}:${p.caption}:${p.placement.source}`).join('|')
-  const poiKey = pois.map((h) => h.poi.id).join('|')
+  }, [ready, route, areaKey])
 
   useEffect(() => {
     const current = mapRef.current
@@ -271,7 +316,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       add(node, first.lon, first.lat, node)
     }
 
-    if (last && route.points.length > 1 && route.totalDistanceM > 0) {
+    if (last && route.points.length > 1) {
       if (distanceM(first!, last) >= 150) {
         const node = el(s.endPin)
         node.setAttribute('aria-hidden', 'true')
@@ -312,6 +357,9 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       const ring = el(s.photoRing)
       const img = document.createElement('img')
       img.alt = ''
+      img.decoding = 'async'
+      // entry.load already defers hidden pins. Native lazy loading can leave decode()
+      // pending forever after the marker is removed, keeping its blob URL alive.
       ring.append(img)
 
       const badge = el(s.pinBadge)
@@ -323,33 +371,62 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
         latest.current.onOpenPhoto(photo.id)
       })
 
-      photoEntries.push(add(button, p.lon, p.lat, ring, badge))
-
-      void getPhotoUrl(photo.id, 'thumb').then((url) => {
-        if (!url) return
-        if (stale) return URL.revokeObjectURL(url)
-        urls.push([url, img])
-        img.src = url
-      }, () => {})
+      const entry: Entry = add(button, p.lon, p.lat, ring, badge)
+      // Fetch a thumbnail only when its pin survives clipping and clustering.
+      entry.load = () => {
+        entry.load = undefined
+        void getPhotoUrl(photo.id, 'thumb').then((url) => {
+          if (!url) return
+          if (stale) return URL.revokeObjectURL(url)
+          urls.push([url, img])
+          img.src = url
+        }, () => {})
+      }
+      photoEntries.push(entry)
     }
 
     entries.push(...poiEntries)
 
     const run = () => {
       const fixed = chrome(container.current?.parentElement)
-      thin(photoEntries, fixed)
-      thin(poiEntries, [...fixed, ...shown(photoEntries)], container.current?.getBoundingClientRect())
+      thin(photoEntries, fixed, container.current?.getBoundingClientRect())
+      // Keep labels beside the path, particularly on narrow phones where a label can cover a whole section.
+      const frame = container.current?.getBoundingClientRect()
+      const blockers = [...fixed, ...shown(photoEntries)]
+      if (frame && poiEntries.length) {
+        const step = Math.max(1, Math.ceil(route.points.length / 160))
+        for (let i = 0; i < route.points.length; i += step) {
+          const p = route.points[i]!
+          const xy = map.project([p.lon, p.lat])
+          blockers.push(new DOMRect(frame.left + xy.x - 4, frame.top + xy.y - 4, 8, 8))
+        }
+      }
+      thin(poiEntries, blockers, frame)
+    }
+    // Marker transforms and web fonts can settle after moveend, especially after a rotation.
+    let frame = 0
+    const schedule = () => {
+      if (stale || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        run()
+      })
     }
     run()
-    map.on('moveend', run)
+    schedule()
+    void document.fonts.ready.then(schedule)
+    map.on('moveend', schedule)
+    map.on('idle', schedule)
 
     return () => {
       stale = true
-      map.off('moveend', run)
+      cancelAnimationFrame(frame)
+      map.off('moveend', schedule)
+      map.off('idle', schedule)
       for (const e of entries) e.marker.remove()
       for (const [url, img] of urls) release(url, img)
     }
-  }, [ready, routeKey, photoKey, poiKey])
+  }, [ready, route, photos, pois])
 
   useEffect(() => {
     const current = mapRef.current
@@ -419,10 +496,11 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     <section className={expanded ? `${s.hero} ${s.heroExpanded}` : s.hero} aria-label="路線地圖">
       <div ref={container} className={`${s.map} ${mapContainer}`} />
 
-      {problem && (
-        <div className={s.mapProblem}>
-          <MapProblem problem={problem} />
-        </div>
+      {(!ready || unavailable) && <RoutePreview route={route} area={area} loading={!unavailable} />}
+      {ready && !unavailable && entire.join(',') !== hike.join(',') && (
+        <button type="button" className={s.fitPhotos} onClick={() => setShowAll(!showAll)}>
+          {showAll ? '看完整路線' : '顯示全部照片位置'}
+        </button>
       )}
 
       {expanded ? (
@@ -434,7 +512,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       ) : (
         <>
           <div className={s.controls}>{controls}</div>
-          {!problem && (
+          {ready && !unavailable && (
             <div className={s.expand}>
               <IconButton label="放大地圖" onClick={onExpand}>
                 <ExpandIcon size={20} />
@@ -447,23 +525,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
   )
 }
 
-function MapProblem({ problem }: { problem: Problem }) {
-  if (problem === 'key') {
-    return (
-      <Notice tone="warning" title="地圖暫時打不開" action={<Button variant="dark" href="#/settings">前往設定</Button>}>
-        地圖鑰匙已經不能用，或這個月的免費額度用完了。到設定換一把鑰匙，地圖就會回來。
-      </Notice>
-    )
-  }
-
-  if (problem === 'offline') {
-    return (
-      <Notice tone="info" title="地圖需要網路">
-        現在連不上地圖服務。連上網路後重新整理，地圖就會出現；照片和日記照常可以看。
-      </Notice>
-    )
-  }
-
+export function MapProblem({ problem }: { problem: Problem }) {
   if (problem === 'webgl') {
     return (
       <Notice tone="info" title="這個瀏覽器無法顯示地圖">

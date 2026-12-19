@@ -431,3 +431,14 @@ describe('buildTimeline', () => {
     expect(ids(buildTimeline(buildRoute([tp(121, 1, t0)], []), [], []))).toEqual(['start'])
   })
 })
+
+test('a photo-only loop places the return shot at the finish', () => {
+  const shots = [121, 121.002, 121].map((lon, i) => photo({ takenAt: t0 + 10 * i * MIN, gps: gps(lon) }))
+  const route = buildRoute(null, shots)
+  expect(placePhotos(shots, route).at(-1)).toMatchObject({ routeDistanceM: route.totalDistanceM })
+})
+
+test('start and finish keep their distinct times when stationary', () => {
+  const r = buildRoute([tp(121, null, t0), tp(121, null, t0 + MIN)], [])
+  expect(buildTimeline(r, [], []).map(i => i.time)).toEqual([t0, t0 + MIN])
+})

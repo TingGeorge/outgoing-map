@@ -85,6 +85,7 @@ export interface ParsedGpx {
 }
 
 export interface RoutePoint extends TrackPoint {
+  breakBefore?: boolean
   distanceM: number
 }
 

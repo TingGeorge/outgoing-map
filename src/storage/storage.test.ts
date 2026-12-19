@@ -158,7 +158,8 @@ describe('photos', () => {
     expect(saved.hasTrack).toBe(false)
     expect(saved.stats!.distanceM).toBeGreaterThan(0)
     expect(saved.startAt).toBe(local(7, 20, 10))
-    expect(saved.endAt).toBe(local(9, 26, 0))
+    // The last shot has a time but no GPS, and still belongs to this memory.
+    expect(saved.endAt).toBe(local(10, 15, 20))
 
     const photos = await storage.listPhotos(trip.id)
     expect(photos.slice(0, 3).every((p) => p.placement.source === 'exif')).toBe(true)
@@ -401,6 +402,8 @@ describe('export and import', () => {
       { ...good, track: [{ ...point, lon: '121' }] },
       { ...good, track: [{ ...point, ele: 'high' }] },
       { ...good, track: [{ ...point, time: 'noon' }] },
+      { ...good, track: [{ ...point, time: 1e20 }] },
+      { ...good, photos: [{ ...photo, takenAt: 1e20 }] },
       { ...good, photos: {} },
       { ...good, photos: [null] },
       { ...good, photos: ['photos/p.jpg'] },
@@ -512,11 +515,9 @@ describe('export and import', () => {
       return new Blob([zip])
     }
 
-    const real = 32 * 1024 * 1024
-    const lying = lie(zipSync({ 'manifest.json': manifest, 'photos/p.jpg': new Uint8Array(real) }, { level: 9 }), 1000)
-    await expect(storage.importTrip(lying)).rejects.toThrow('這個匯出檔太大，無法匯入')
-
+    // Compress the large fixture once. Patch only a copy for the early-stop case.
     const atLimit = zipSync({ 'manifest.json': manifest, 'photos/p.jpg': new Uint8Array(IMPORT_LIMITS.entryBytes) }, { level: 9 })
+    await expect(storage.importTrip(lie(atLimit.slice(), 1000))).rejects.toThrow('這個匯出檔太大，無法匯入')
     await expect(storage.importTrip(new Blob([atLimit]))).resolves.toMatchObject({ title: 't' })
     await expect(storage.importTrip(lie(atLimit, IMPORT_LIMITS.entryBytes - 1))).rejects.toThrow('這個匯出檔太大，無法匯入')
   })
@@ -541,7 +542,7 @@ describe('two tabs', () => {
 })
 
 describe('upgrade from an older database', () => {
-  test.each([1, 2, 3])('from version %i saved trips are recomputed once, a broken trip does not stop the others', async (version) => {
+  test.each([1, 2, 3, 4, 5])('from version %i saved trips are recomputed once, a broken trip does not stop the others', async (version) => {
     await deleteDB('hiking-memories')
 
     const fake = Date.UTC(2022, 11, 28, 6)
@@ -608,4 +609,22 @@ describe('upgrade from an older database', () => {
     expect(late!.placement).toMatchObject({ source: 'exif', lat: 24.0003 })
     expect(late!.placement.source === 'exif' && late!.placement.routeDistanceM).toBeCloseTo(trip.stats!.distanceM, 0)
   })
+})
+
+test('restoring an undated journal keeps its original sorting date', async () => {
+  const trip = await storage.createTrip({ title: 'unsorted' })
+  const restored = await storage.importTrip(await storage.exportTrip(trip.id))
+  expect(restored.createdAt).toBe(trip.createdAt)
+})
+
+test('burst photos with the same timestamp sort naturally and stay in order after a backup', async () => {
+  const trip = await storage.createTrip({ title: 'burst' })
+  const source = readFileSync('tests/fixtures/hehuan-0720-gps.jpg')
+  const files = ['IMG_10.jpg', 'IMG_2.jpg', 'IMG_2.jpg'].map((name, i) =>
+    new File([source, new Uint8Array([i])], name, { type: 'image/jpeg' }))
+  const { added } = await storage.addPhotos(trip.id, files)
+  expect(added.map(p => p.fileName)).toEqual(['IMG_2.jpg', 'IMG_2.jpg', 'IMG_10.jpg'])
+  for (const [i, p] of added.entries()) await storage.updatePhoto(p.id, { caption: String(i) })
+  const copy = await storage.importTrip(await storage.exportTrip(trip.id))
+  expect((await storage.listPhotos(copy.id)).map(p => p.caption)).toEqual(['0', '1', '2'])
 })

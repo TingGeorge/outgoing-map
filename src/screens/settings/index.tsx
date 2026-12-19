@@ -133,7 +133,11 @@ function ChangeKeyDialog({ open, onClose, onSaved }: { open: boolean; onClose: (
   }
 
   const save = () => {
-    setKey(value)
+    try {
+      setKey(value)
+    } catch {
+      return toast('無法儲存地圖鑰匙，請確認瀏覽器允許本站儲存資料。', { tone: 'error' })
+    }
     onSaved(value.trim())
   }
 
@@ -199,7 +203,11 @@ function KeySection() {
 
   const clear = () => {
     run.current++
-    clearKey()
+    try {
+      clearKey()
+    } catch {
+      return toast('無法清除鑰匙，請確認瀏覽器的儲存設定。', { tone: 'error' })
+    }
     setStored(null)
     setCleared(true)
     setCheck('idle')
@@ -253,6 +261,7 @@ function KeySection() {
         open={changing}
         onClose={() => setChanging(false)}
         onSaved={(key) => {
+          run.current++
           setStored(key)
           setCleared(false)
           setCheck('idle')

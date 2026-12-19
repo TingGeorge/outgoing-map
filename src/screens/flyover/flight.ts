@@ -1,6 +1,13 @@
 import { isRouteGap, sampleAtDistance } from '../../core'
 import type { Route } from '../../types'
 
+export const VIDEO_LONG = 1920
+export const VIDEO_SHORT = 1080
+
+export function recordingRatio(width: number, height: number) {
+  return Math.min(4, VIDEO_LONG / Math.max(width, height), VIDEO_SHORT / Math.min(width, height))
+}
+
 const EARTH_RADIUS_M = 6_371_008.8
 const RAD = Math.PI / 180
 
@@ -27,7 +34,7 @@ export function resamplePath(route: Route, maxPoints = 3000, headingBackM = 80, 
   const time = new Float64Array(count)
 
   for (let i = 0; i < count; i++) {
-    const s = sampleAtDistance(route, i * stepM)!
+    const s = sampleAtDistance(route, i === count - 1 ? totalM : i * stepM)!
     lon[i] = s.lon
     lat[i] = s.lat
     ele[i] = s.ele ?? NaN
@@ -218,7 +225,13 @@ function segmentAt(tl: Timeline, t: number): Segment | undefined {
 }
 
 export function sampleTimeline(tl: Timeline, t: number, out: TimelineSample): TimelineSample {
-  const seg = segmentAt(tl, Math.min(Math.max(t, 0), tl.duration))
+  // A photo taken at the finish should leave when its hold expires.
+  if (t >= tl.duration && tl.segments.length) {
+    out.distanceM = tl.segments.at(-1)!.d1
+    out.stop = -1
+    return out
+  }
+  const seg = segmentAt(tl, Math.max(t, 0))
 
   if (!seg) {
     out.distanceM = 0

@@ -89,7 +89,7 @@ export function FlyoverScreen({ tripId }: FlyoverScreenProps) {
             </Button>
           }
         >
-          「{state.trip.title}」的路線少於兩個點。匯入這趟的 GPX 檔，或加入幾張有定位的照片，就能在立體地形上重播。
+          「{state.trip.title}」的路線不足一公尺。匯入這趟的 GPX 檔，或加入幾張有定位的照片，就能在立體地形上重播。
         </EmptyState>
       )}
       {state.kind === 'error' && (

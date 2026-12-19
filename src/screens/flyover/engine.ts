@@ -1,5 +1,6 @@
 import type { JumpToOptions, LngLat, Map as MapLibreMap, Marker } from 'maplibre-gl'
 import type { FlightStop } from './stops'
+import { flightGpu } from '../../map/gpu'
 import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
@@ -9,6 +10,7 @@ import {
   easeAngle,
   requiredCameraAltitude,
   sampleTimeline,
+  recordingRatio,
   timeAtDistance,
   type Path,
   type TileEvent,
@@ -115,9 +117,14 @@ export function startFlight(
   let lib: MapLibre | null = null
   let map: MapLibreMap | null = null
   let hiker: Marker | null = null
+  let gpu: ReturnType<typeof flightGpu> | undefined
   let destroyed = false
   let raf = 0
+  let repaint = 0
   let readyTimer = 0
+  let retryTimer = 0
+  let retried = false
+  const retryable = new Set<string>()
   let isReady = false
   let tileErrors = 0
   let troubleOn = false
@@ -211,7 +218,11 @@ export function startFlight(
   const frameHiker = () => {
     const h = map!.getContainer().clientHeight
     const insets = hooks.insets()
-    const y = insets.top + Math.max(h - insets.top - insets.bottom, 0) * CHASE.focusY
+    // Reserve the same strip for the hiker below every portrait photo, without jumping at each stop.
+    const width = container.clientWidth
+    const portraitPhotos = stops.length > 0 && width < 720 && width <= h && !draw
+    const room = Math.max(h - insets.top - insets.bottom, 0)
+    const y = insets.top + (portraitPhotos ? Math.max(room / 2, room - 28) : room * CHASE.focusY)
     map!.setPadding({ top: Math.max(0, 2 * y - h), bottom: Math.max(0, h - 2 * y), left: 0, right: 0 })
   }
 
@@ -241,12 +252,20 @@ export function startFlight(
     }
 
     const insets = hooks.insets()
+    // cameraForBounds adds its padding to the map padding already set for the hiker.
+    const applied = m.getPadding()
+    const padding = {
+      top: Math.max(0, insets.top + 24 - (applied.top ?? 0)),
+      bottom: Math.max(0, insets.bottom + 24 - (applied.bottom ?? 0)),
+      left: 32,
+      right: 32,
+    }
     const fit = m.cameraForBounds(
       [
         [w, s],
         [e, n],
       ],
-      { padding: { top: insets.top + 24, bottom: insets.bottom + 24, left: 32, right: 32 }, bearing: path.heading[0]!, pitch: 45, maxZoom: 15 },
+      { padding, bearing: path.heading[0]!, pitch: 45, maxZoom: 15 },
     )
     const center = fit?.center ? lib!.LngLat.convert(fit.center) : m.getCenter()
 
@@ -259,9 +278,9 @@ export function startFlight(
   }
 
   const computeChase = (d: number, dt: number) => {
-    const f = Math.min(d / (path.stepM || 1), path.count - 1)
+    const f = d >= path.totalM ? path.count - 1 : d / (path.stepM || 1)
     const i = Math.min(Math.floor(f), path.count - 2)
-    const k = isBreak[i + 1] ? 0 : f - i
+    const k = f === path.count - 1 ? 1 : isBreak[i + 1] ? 0 : f - i
 
     const sectionNow = sectionAt(i + k)
     if (sectionNow !== section) snap = true
@@ -328,6 +347,10 @@ export function startFlight(
     raf = requestAnimationFrame(frame)
     const m = map
     if (!m || !isReady) return
+
+    // Manual navigation and recording have their own timing. Only pace normal flight.
+    const relayout = applyOnce && !transition
+    if (playing && !draw && !showSeekTarget && !relayout && gpu?.busy()) return
 
     const dt = Math.min(Math.max(0, now - last), 100) / 1000
     readPlaybackClock(now)
@@ -443,7 +466,12 @@ export function startFlight(
   }
 
   const onRender = () => {
-    if (!draw || !map || !hiker || !isReady) return
+    if (!map || !hiker) return
+    if (!draw) {
+      gpu?.submitted()
+      return
+    }
+    if (!isReady) return
 
     const c = map.getContainer()
     const at = hiker.getLngLat()
@@ -458,6 +486,15 @@ export function startFlight(
     if (draw(view)) capturedStop = view.shown
   }
 
+  // Resize immediately when the viewport turns. MapLibre's deferred resize can leave the
+  // hiker and the camera at the previous orientation while terrain frames are expensive.
+  const resize = () => {
+    if (!map) return
+    const canvas = map.getCanvas()
+    if (canvas.clientWidth !== container.clientWidth || canvas.clientHeight !== container.clientHeight) map.resize()
+  }
+  const sizeObserver = new ResizeObserver(resize)
+  const screenRatio = Math.min(window.devicePixelRatio || 1, 2)
   const flight: Flight = {
     playing: () => playing,
 
@@ -489,7 +526,14 @@ export function startFlight(
     capture(next) {
       capturedStop = -1
       draw = next
-      if (next) map?.triggerRepaint()
+      if (!map) return
+      // Render extra map detail for recording, then restore the interactive resolution.
+      const ratio = next ? recordingRatio(container.clientWidth, container.clientHeight) : screenRatio
+      if (ratio !== map.getPixelRatio()) map.setPixelRatio(ratio)
+      if (next) {
+        frameHiker()
+        map.triggerRepaint()
+      }
     },
 
     play() {
@@ -538,16 +582,29 @@ export function startFlight(
     },
 
     seek(fraction) {
-      goTo(timeAtDistance(timeline, Math.min(Math.max(fraction, 0), 1) * path.totalM), 0)
+      if (fraction >= 1) {
+        goTo(timeline.duration, 0)
+        ended = true
+        playing = false
+        mode = 'overview'
+      } else goTo(timeAtDistance(timeline, Math.max(fraction, 0) * path.totalM), 0)
     },
 
     destroy() {
       destroyed = true
+      removeEventListener('resize', resize)
+      sizeObserver.disconnect()
       cancelAnimationFrame(raf)
+      cancelAnimationFrame(repaint)
       clearTimeout(readyTimer)
+      clearTimeout(retryTimer)
       clearInterval(troubleTimer)
-      map?.remove()
+      const old = map
       map = null
+      if (!old) return
+      old.off('render', onRender)
+      if (!gpu || !isReady) old.remove()
+      else gpu.dispose(() => old.remove())
     },
   }
 
@@ -564,6 +621,7 @@ export function startFlight(
 
   const markReady = () => {
     if (isReady || destroyed || !map) return
+    clearTimeout(retryTimer)
     if (!hiker || !loadedTiles.has('photo') || !loadedTiles.has(TERRAIN_SOURCE_ID)) {
       clearTimeout(readyTimer)
       return hooks.fail('network')
@@ -575,6 +633,7 @@ export function startFlight(
     troubleTimer = window.setInterval(judgeTrouble, 2000)
     judgeTrouble()
     if (!reducedMotion) flight.play()
+    else if (timeline.stopTimes[0] === 0) goTo(0, 0)
   }
 
   const boot = async () => {
@@ -587,12 +646,28 @@ export function startFlight(
 
     const mgl = lib
 
+    // Loading terrain tiles requests redraws independently of the playback loop.
+    class FlightMap extends mgl.Map {
+      override triggerRepaint() {
+        if (destroyed) return
+        if (!draw && gpu?.busy()) {
+          if (!repaint) repaint = requestAnimationFrame(() => {
+            repaint = 0
+            this.triggerRepaint()
+          })
+          return
+        }
+        super.triggerRepaint()
+      }
+    }
+
     try {
-      map = new mgl.Map({
+      map = new FlightMap({
         container,
         style: flyoverStyle(),
         attributionControl: false,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        trackResize: false,
+        pixelRatio: screenRatio,
         maxPitch: 72,
         minZoom: 8,
         maxZoom: 17.5,
@@ -606,11 +681,13 @@ export function startFlight(
     }
 
     const m = map
+    gpu = flightGpu(m.getCanvas().getContext('webgl2'))
     readyTimer = window.setTimeout(markReady, READY_TIMEOUT_MS)
     fromLngLat = new mgl.LngLat(0, 0)
     toLngLat = new mgl.LngLat(0, 0)
 
     m.on('error', (e) => {
+      if (destroyed) return
       const fromTiles = 'sourceId' in e
       if (!fromTiles) {
         if (!isReady) hooks.fail('map')
@@ -624,18 +701,23 @@ export function startFlight(
         return
       }
 
-      if (isNetworkTileError(e.error)) tileEvents.push({ at: performance.now(), ok: false })
+      if (isNetworkTileError(e.error)) {
+        tileEvents.push({ at: performance.now(), ok: false })
+        const limited = (e.error as { status?: number } | undefined)?.status === 429
+        if (!isReady && !limited && (e.sourceId === 'photo' || e.sourceId === TERRAIN_SOURCE_ID)) retryable.add(e.sourceId)
+      }
       judgeTrouble()
     })
 
     m.on('sourcedata', (e) => {
+      if (destroyed) return
       if (e.tile?.state !== 'loaded') return
 
       loadedTiles.add(e.sourceId)
       tileEvents.push({ at: performance.now(), ok: true })
     })
 
-    m.on('webglcontextlost', () => hooks.fail('map'))
+    m.on('webglcontextlost', () => { if (!destroyed) hooks.fail('map') })
     m.on('render', onRender)
 
     m.on('movestart', (e) => {
@@ -645,6 +727,8 @@ export function startFlight(
       }
     })
 
+    addEventListener('resize', resize)
+    sizeObserver.observe(container)
     m.on('resize', () => flight.relayout())
 
     m.once('style.load', () => {
@@ -681,7 +765,24 @@ export function startFlight(
       m.jumpTo({ center: overview!.center, zoom: overview!.zoom, pitch: overview!.pitch, bearing: overview!.bearing })
 
       m.on('idle', () => {
-        if (!isReady && (tileErrors > 0 || (loadedTiles.has('photo') && loadedTiles.has(TERRAIN_SOURCE_ID)))) markReady()
+        if (isReady || destroyed || retryTimer) return
+        if (loadedTiles.has('photo') && loadedTiles.has(TERRAIN_SOURCE_ID)) return markReady()
+        if (!tileErrors) return
+
+        // A burst of failed requests can leave an entire source empty on the
+        // first idle event. Retry only that source, within the original deadline.
+        const missing = [...retryable].filter(id => !loadedTiles.has(id))
+        if (retried || !navigator.onLine || !missing.length) return markReady()
+        retried = true
+        retryTimer = window.setTimeout(() => {
+          retryTimer = 0
+          if (destroyed || isReady) return
+          if (!navigator.onLine) return markReady()
+          for (const id of missing) {
+            if (!loadedTiles.has(id)) m.refreshTiles(id)
+          }
+          m.triggerRepaint()
+        }, 800)
       })
 
       last = performance.now()

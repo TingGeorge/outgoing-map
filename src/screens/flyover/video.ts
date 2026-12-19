@@ -1,3 +1,5 @@
+import { fileDate } from '../../ui/format'
+import { VIDEO_LONG, VIDEO_SHORT } from './flight'
 import { INTRO_MS, OUTRO_MS, type CaptureView, type Flight } from './engine'
 
 export interface VideoFormat {
@@ -27,10 +29,8 @@ export function videoFormat(): VideoFormat | null {
 }
 
 export const FPS = 30
-const MAX_LONG = 1920
-const MAX_SHORT = 1080
 
-export function videoSize(width: number, height: number, maxLong = MAX_LONG, maxShort = MAX_SHORT): { width: number; height: number } {
+export function videoSize(width: number, height: number, maxLong = VIDEO_LONG, maxShort = VIDEO_SHORT): { width: number; height: number } {
   const w = Math.max(width, 2)
   const h = Math.max(height, 2)
   const long = Math.max(w, h)
@@ -42,14 +42,12 @@ export function videoSize(width: number, height: number, maxLong = MAX_LONG, max
 }
 
 export function videoBitrate(width: number, height: number): number {
-  return Math.round(Math.min(6_000_000, Math.max(2_500_000, width * height * FPS * 0.08)))
+  return Math.round(Math.min(12_000_000, Math.max(2_500_000, width * height * FPS * 0.18)))
 }
-
-const fileDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 export function videoFileName(title: string, at: number, ext: VideoFormat['ext']): string {
   const name = title.length > 80 ? title.slice(0, 80) : title
-  return `${name}-${fileDate.format(at)}-立體播放.${ext}`.replace(/[/\\:*?"<>|]/g, '-')
+  return `${name}-${fileDate(at)}-立體播放.${ext}`.replace(/[/\\:*?"<>|]/g, '-')
 }
 
 export const INTRO_S = INTRO_MS / 1000
@@ -113,7 +111,9 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
   const body = style.getPropertyValue('--font-body').trim() || 'sans-serif'
 
   let recorder: MediaRecorder | null = null
+  let stream: MediaStream | undefined
   let sized = false
+  let overlayScale = 0
   let finished = false
   let delivering = false
   let settledAt = 0
@@ -134,6 +134,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     try {
       if (recorder && recorder.state !== 'inactive') recorder.stop()
     } catch {}
+    stream?.getTracks().forEach((track) => track.stop())
   }
 
   const fail = () => {
@@ -169,7 +170,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
 
   const evict = (keepFrom: number) => {
     for (const [i, p] of pics) {
-      if (i >= keepFrom - 1) continue
+      if (i >= keepFrom) continue
       if (p.img) URL.revokeObjectURL(p.img.src)
       pics.delete(i)
     }
@@ -179,8 +180,10 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     out.width = w
     out.height = h
 
+    ctx.imageSmoothingQuality = 'high'
     try {
-      const r = new MediaRecorder(out.captureStream(FPS), { mimeType: format.mime, videoBitsPerSecond: videoBitrate(w, h) })
+      stream = out.captureStream(FPS)
+      const r = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: videoBitrate(w, h) })
       r.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
       r.onerror = fail
       r.onstop = () => {
@@ -227,7 +230,8 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const H = out.height
     const vw = Math.max(view.width, 1)
     const vh = Math.max(view.height, 1)
-    const k = Math.min(W / vw, H / vh)
+    // Keep labels and photos at their original size if the screen rotates during capture.
+    const k = overlayScale ||= Math.min(W / vw, H / vh, W / 260, H / 320)
     const m = Math.max(W / vw, H / vh)
     const ox = (W - vw * m) / 2
     const oy = (H - vh * m) / 2
@@ -269,9 +273,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       const appear = current >= 0 ? 1 : 1 - Math.min(age / POP_OUT_MS, 1)
       if (current < 0 && age >= POP_OUT_MS) leaving = -1
       else {
-        const at = view.stops[showing]
-        const pin = at && view.project(...at)
-        polaroid(ctx, k, showing, appear, pin ? { x: ox + pin.x * m, y: oy + pin.y * m } : null)
+        drawPhoto(ctx, k, showing, appear)
       }
     }
 
@@ -298,91 +300,64 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     return now - photoVisibleAt >= MIN_VISIBLE_MS
   }
 
-  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number } | null) {
-    const stop = overlay.stops[i]!
-    const img = pics.get(i)?.img ?? null
-    const fw = c.canvas.width / k
-    const wide = fw >= 720
-    const pw = (wide ? 260 : Math.min(210, fw / 2 - 32)) * k
-    const px = (wide ? Math.max(36, fw / 2 - 380) : 12) * k
-    const py = 108 * k
-    const pad = 8 * k
-    const iw = pw - pad * 2
-    const ratio = img ? img.naturalHeight / Math.max(img.naturalWidth, 1) : 0.75
-    const ih = Math.min(iw * ratio, c.canvas.height * 0.34)
-    const foot = ((stop.meta ? 46 : 34) + (stop.unmappedReason ? 32 : 0)) * k
-    const ph = pad + ih + foot
-    const tilt = ((i % 2 ? 3 : -3) * Math.PI) / 180
-    const scale = 0.86 + 0.14 * appear
-
-    c.save()
-    c.globalAlpha = appear
-    c.translate(px + pw * 0.4, py + ph * 0.9)
-    c.rotate(tilt)
-    c.scale(scale, scale)
-    c.translate(-pw * 0.4, -ph * 0.9 + (1 - appear) * 12 * k)
-
-    c.shadowColor = 'rgba(0, 0, 0, 0.38)'
-    c.shadowBlur = 36 * k
-    c.shadowOffsetY = 16 * k
-    c.fillStyle = COLOR.paper
-    roundRect(c, 0, 0, pw, ph, 6 * k)
-    c.fill()
-    c.shadowColor = 'transparent'
-
-    c.fillStyle = '#C9D3B8'
-    c.fillRect(pad, pad, iw, ih)
-    if (img) {
-      const s = Math.max(iw / img.naturalWidth, ih / img.naturalHeight)
-      const sw = iw / s
-      const sh = ih / s
-      c.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, pad, pad, iw, ih)
+  function drawPhoto(c: CanvasRenderingContext2D, k: number, index: number, opacity: number) {
+    const img = pics.get(index)?.img
+    if (!img) {
+      return
     }
 
-    c.textBaseline = 'alphabetic'
+    const stop = overlay.stops[index]!
+    const { width, height } = c.canvas
+    const pad = 6 * k
+    const textHeight = ((stop.caption ? 22 : 0) + (stop.meta ? 20 : 0) + (stop.unmappedReason ? 18 : 0)) * k
+
+    // Keep the whole image between the title and credits, even for a portrait shot in a landscape movie.
+    const top = 88 * k
+    const bottom = height - (width < 480 * k ? 78 : 58) * k
+    const room = Math.max(1, bottom - top - textHeight - 2 * pad)
+    const scale = Math.min((width - 36 * k) / img.naturalWidth, room / img.naturalHeight)
+    const w = Math.max(1, Math.round(img.naturalWidth * scale))
+    const h = Math.max(1, Math.round(img.naturalHeight * scale))
+    const frameWidth = Math.max(w, 220 * k) + 2 * pad
+    const frameHeight = h + textHeight + 2 * pad
+    const y = Math.round(top + (bottom - top - frameHeight) / 2)
+
+    c.save()
+    c.globalAlpha = opacity
+    c.fillStyle = COLOR.paper
+    c.shadowColor = 'rgba(0, 0, 0, 0.38)'
+    c.shadowBlur = 24 * k
+    c.shadowOffsetY = 10 * k
+    roundRect(c, (width - frameWidth) / 2, y, frameWidth, frameHeight, 6 * k)
+    c.fill()
+    c.shadowColor = 'transparent'
+    c.drawImage(img, Math.round((width - w) / 2), Math.round(y + pad), w, h)
+
+    const maxText = frameWidth - 2 * pad
+    let baseline = y + pad + h
+    c.textAlign = 'center'
     c.fillStyle = COLOR.ink
-    c.font = `700 ${15 * k}px ${hand}`
-    const caption = stop.caption ? ellipsis(c, stop.caption, iw) : ''
-    let y = pad + ih + 22 * k
-    if (caption) {
-      c.fillText(caption, pad, y)
-      y += 18 * k
+    if (stop.caption) {
+      c.font = `700 ${15 * k}px ${hand}`
+      baseline += 21 * k
+      c.fillText(ellipsis(c, stop.caption, maxText), width / 2, baseline)
     }
     if (stop.meta) {
       c.fillStyle = COLOR.muted
-      c.font = `500 ${12 * k}px ${body}`
-      c.fillText(stop.meta, pad, caption ? y : y - 2 * k)
+      c.font = `500 ${13 * k}px ${body}`
+      baseline += 18 * k
+      c.fillText(stop.meta, width / 2, baseline, maxText)
       if (stop.unmappedReason) {
-        c.fillText('未標在地圖上', pad, y + 15 * k, iw)
-        c.fillText(`（${stop.unmappedReason}）`, pad, y + 30 * k, iw)
+        baseline += 17 * k
+        const note = '未標在地圖上'
+        const reason = `（${stop.unmappedReason}）`
+        const split = (width + c.measureText(note).width - c.measureText(reason).width) / 2
+        c.textAlign = 'right'
+        c.fillText(note, split, baseline)
+        c.textAlign = 'left'
+        c.fillText(reason, split, baseline)
       }
     }
-    c.restore()
-
-    if (current !== i || !pin) return
-
-    const ax = px + pw * 0.55
-    const ay = py + ph - 6 * k
-    const hx = pin.x
-    const hy = pin.y
-    const dx = hx - ax
-    const dy = hy - ay
-    const len = Math.hypot(dx, dy)
-    if (len < 24 * k) return
-
-    c.save()
-    c.globalAlpha = appear
-    c.strokeStyle = COLOR.white
-    c.lineWidth = 2.5 * k
-    c.lineCap = 'round'
-    c.setLineDash([2 * k, 7 * k])
-    c.shadowColor = 'rgba(0, 0, 0, 0.6)'
-    c.shadowBlur = 3 * k
-    c.shadowOffsetY = 1 * k
-    c.beginPath()
-    c.moveTo(ax, ay)
-    c.quadraticCurveTo(ax + dx * 0.15, ay + dy * 0.7, hx - (dx / len) * 14 * k, hy - (dy / len) * 14 * k)
-    c.stroke()
     c.restore()
   }
 

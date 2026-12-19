@@ -97,7 +97,22 @@ test('service worker precaches every chunk, so each screen and the map library o
   expect(ours).toEqual([])
 })
 
-test('after one first visit, the handwritten headings still use the web font offline', async ({ page, context }) => {
+test('after one first visit, the handwritten headings still use the web font offline', async ({ page }) => {
+  await checkOfflineHeading(page)
+})
+
+test('the heading still works offline after the first stylesheet request failed', async ({ page }) => {
+  let interrupted = false
+  await page.route('https://fonts.googleapis.com/**', route => {
+    interrupted = true
+    return route.abort('failed')
+  }, { times: 1 })
+  await checkOfflineHeading(page)
+  expect(interrupted).toBe(true)
+})
+
+async function checkOfflineHeading(page: Page) {
+  const context = page.context()
   await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'ffffffffffffffffffffffffffffffff'))
   await page.goto('')
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
@@ -106,9 +121,13 @@ test('after one first visit, the handwritten headings still use the web font off
     .poll(
       () =>
         page.evaluate(async () => {
+          // A recovered stylesheet loads subsets asynchronously. Don't go
+          // offline as soon as the first completed subset enters the cache.
+          await document.fonts.ready
+          if (![...document.fonts].some(face => face.family.includes('LXGW WenKai TC') && face.status === 'loaded')) return false
           const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith('https://fonts.g'))
           const cached = (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)))).flat()
-          return loaded.length > 0 && loaded.every((u) => cached.includes(u))
+          return loaded.some(u => u.startsWith('https://fonts.gstatic.com/')) && loaded.every((u) => cached.includes(u))
         }),
       { timeout: 20_000 },
     )
@@ -128,7 +147,7 @@ test('after one first visit, the handwritten headings still use the web font off
   expect(fonts.faces.length).toBeGreaterThan(0)
   expect(fonts.faces.every((s) => s === 'loaded')).toBe(true)
   expect(fonts.errors).toBe(0)
-})
+}
 
 function buildWithMark(dir: string) {
   mkdirSync(dir, { recursive: true })

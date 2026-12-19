@@ -374,3 +374,31 @@ test('reload while photos are processing leaves either nothing or a card that re
   expect(text).not.toMatch(/NaN|undefined|null/)
   expect(errors).toEqual([])
 })
+
+const shotOn = (date: string) => ({
+  name: date.replaceAll(':', '-') + '.jpg',
+  mimeType: 'image/jpeg',
+  buffer: Buffer.from(readFileSync(PHOTOS[3]!).toString('latin1').replace('2026:11:07', date), 'latin1'),
+})
+
+test('undetermined locations across New Year keep both dates and headings', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('./#/new')
+  await photoInput(page).setInputFiles([shotOn('2027:01:01'), shotOn('2026:12:31')])
+  await expect(page.getByLabel('這趟的名字')).toHaveValue('2026 年 12 月 31 日 – 2027 年 1 月 1 日的山')
+  await page.getByRole('button', { name: '建立回憶' }).click()
+  await page.getByRole('button', { name: '看這趟日誌' }).click()
+  await expect(page.getByText('照片拍攝於 12/31 10:15 到 1/1 10:15')).toBeVisible()
+  await expect(page.locator('ol h3')).toHaveText([/第 1 天.*12 月 31 日/, /第 2 天.*1 月 1 日/])
+  await noHorizontalScroll(page)
+})
+
+test('preview checks all selected photos when only the 61st falls in the GPX time range', async ({ page }) => {
+  await page.goto('./#/new')
+  await gpxInput(page).setInputFiles(fixture('hehuan-north.gpx'))
+  const files = Array.from({ length: 60 }, (_, n) => ({ ...shotOn('2025:06:11'), name: n + '.jpg' }))
+  await photoInput(page).setInputFiles([...files, shotOn('2026:11:07')])
+  await expect(page.getByRole('button', { name: '建立回憶' })).toBeEnabled()
+  await expect(page.getByText(/這個 GPX 檔的時間和照片的拍攝時間對不上/)).toHaveCount(0)
+  await expect(page.getByText(/2026 年 11 月 7 日/)).toBeVisible()
+})

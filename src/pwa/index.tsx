@@ -24,20 +24,37 @@ export async function requestPersistentStorage(): Promise<boolean> {
 const WARM_DELAY_MS = 3000
 const FONT_URL = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//
 
-export async function warmFonts(urls: Iterable<string>, signal: AbortSignal): Promise<void> {
-  await Promise.all(
-    [...new Set(urls)].map(async (url) => {
-      try {
-        const res = await fetch(url, { mode: 'cors', signal })
-        await res.arrayBuffer()
-      } catch {}
-    }),
-  )
+export async function warmFonts(urls: Iterable<string>, signal: AbortSignal, retries = 0): Promise<void> {
+  // A single Chinese heading can load many font subsets. Avoid a burst of
+  // parallel cache requests and retry only the subsets that failed.
+  let pending = [...new Set(urls)]
+  for (let attempt = 0; pending.length && attempt <= retries; attempt++) {
+    if (signal.aborted || !navigator.onLine) return
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 800 * attempt))
+
+    const failed: string[] = []
+    for (let i = 0; i < pending.length; i += 4) {
+      if (signal.aborted || !navigator.onLine) return
+      await Promise.all(pending.slice(i, i + 4).map(async (url) => {
+        try {
+          const res = await fetch(url, { mode: 'cors', signal })
+          await res.arrayBuffer()
+          if (res.status >= 500) failed.push(url)
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'AbortError')) failed.push(url)
+        }
+      }))
+    }
+    pending = failed
+  }
 }
 
 export function keepFontsOffline(): void {
   const sw = navigator.serviceWorker
-  if (!sw || sw.controller) return
+  const style = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]')
+  // Chromium can expose a CSSStyleSheet even when the link failed.
+  const hasFaces = () => [...document.fonts].some(face => face.family.includes('LXGW WenKai TC'))
+  if (!sw || !style || (sw.controller && hasFaces())) return
 
   const abort = new AbortController()
   let leaving = false
@@ -53,16 +70,27 @@ export function keepFontsOffline(): void {
 
   const warm = async () => {
     try {
+      // Fetching just the CSS after a failed first load won't request the
+      // glyphs. Reapply it while online so the browser loads the actual files.
+      if (!hasFaces() && !leaving && navigator.onLine) {
+        const replacement = style.cloneNode() as HTMLLinkElement
+        await new Promise<void>((resolve) => {
+          replacement.onload = replacement.onerror = () => resolve()
+          style.replaceWith(replacement)
+        })
+        await new Promise(requestAnimationFrame)
+      }
       await document.fonts.ready
       await new Promise((resolve) => setTimeout(resolve, WARM_DELAY_MS))
       if (leaving || !navigator.onLine) return
 
       const urls = performance.getEntriesByType('resource').map((e) => e.name).filter((url) => FONT_URL.test(url))
-      await warmFonts(urls, abort.signal)
+      await warmFonts(urls, abort.signal, 2)
     } catch {}
   }
 
-  sw.addEventListener('controllerchange', () => void warm(), { once: true })
+  if (sw.controller) void warm()
+  else sw.addEventListener('controllerchange', () => void warm(), { once: true })
 }
 
 export function isStandalone(): boolean {

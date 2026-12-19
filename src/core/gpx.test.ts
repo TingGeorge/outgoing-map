@@ -172,3 +172,12 @@ describe('exifTimeToEpoch', () => {
     }
   })
 })
+
+test('EXIF burst timestamps truncate to milliseconds and keep leading zeroes', () => {
+  const local = '2026:12:31 23:59:59'
+  const base = Date.parse('2026-12-31T23:59:59+08:00')
+  expect(exifTimeToEpoch(local, null, '0098')).toBe(base + 9)
+  expect(exifTimeToEpoch(local, '+14:01', '9')).toBe(base + 900)
+  expect(exifTimeToEpoch(local + '.99999', '+08:00', '5')).toBe(base + 999)
+  expect(exifTimeToEpoch(local, '-05:00', '1')).toBe(Date.parse('2027-01-01T04:59:59.100Z'))
+})

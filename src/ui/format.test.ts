@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatDate, formatDateRange, formatDuration, formatKm, formatTime } from './format'
+import { dayNumber, formatPhotoSpan, formatDate, formatDateRange, formatDuration, formatKm, formatTime } from './format'
 
 const summit = Date.UTC(2026, 10, 8, 1, 42)
 
@@ -26,4 +26,11 @@ test('formats date ranges in Taiwan time', () => {
   expect(formatDateRange(null, summit)).toBe('11 月 8 日　週日')
   expect(formatDateRange(summit, null)).toBe('11 月 8 日　週日')
   expect(formatDateRange(null, null)).toBe('')
+})
+
+test('photo spans across Taipei midnight include both dates even for identical clock readings', () => {
+  const start = Date.parse('2026-12-31T15:59Z')
+  expect(dayNumber(start + 60_000) - dayNumber(start)).toBe(1)
+  expect(formatPhotoSpan(start, start + 86_400_000)).toBe('12/31 23:59 到 1/1 23:59')
+  expect(formatPhotoSpan(start, start + 1000)).toBe('23:59')
 })

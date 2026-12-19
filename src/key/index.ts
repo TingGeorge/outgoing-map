@@ -3,7 +3,11 @@ import type { KeyCheck } from '../types'
 const STORAGE_KEY = 'thunderforest-key'
 
 export function getKey(): string | null {
-  return localStorage.getItem(STORAGE_KEY)
+  try {
+    return localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return null
+  }
 }
 
 export function setKey(key: string): void {

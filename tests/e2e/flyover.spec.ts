@@ -284,6 +284,30 @@ test('without the tile servers it says the 3D view needs a network connection', 
   await expect(page.getByText('立體畫面需要網路連線').first()).toBeVisible(READY)
 })
 
+test('retries only a completely missing terrain source and starts after it recovers', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page, { photos: false })
+  const retries: string[] = []
+  await page.exposeFunction('trackRetry', (source: string) => retries.push(source))
+  await page.evaluate(async () => {
+    const lib = await (await import('/src/map/maplibre.ts' as string)).loadMapLibre()
+    const refresh = lib.Map.prototype.refreshTiles
+    lib.Map.prototype.refreshTiles = function (source: string) {
+      void (window as unknown as { trackRetry: (name: string) => void }).trackRetry(source)
+      return refresh.call(this, source)
+    }
+  })
+  let errors = 0
+  await page.route('https://s3.amazonaws.com/elevation-tiles-prod/**', async route => {
+    if (retries.includes('terrain')) return route.fallback()
+    errors++
+    return route.abort('failed')
+  })
+  await open(page, id)
+  expect(errors).toBeGreaterThan(0)
+  expect(retries).toEqual(['terrain'])
+})
+
 test('when no imagery loads at all it does not fly over nothing and offers a retry', async ({ page }) => {
   const { id } = await seed(page, { photos: false })
   await page.route(/wmts\.nlsc\.gov\.tw/, () => {})
@@ -511,13 +535,21 @@ test('export as video records the whole flight and offers the file', async ({ pa
   const recording = await page.evaluateHandle(() => {
     const labels = new Set<string>()
     const firstOpacity = new Map<string, number>()
+    const photoWidths: number[] = []
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof draw>) {
+      if (args[0] instanceof HTMLImageElement && this.canvas.height >= 1918) {
+        photoWidths.push(Number(args.at(-2)) / this.canvas.width)
+      }
+      return draw.apply(this, args)
+    } as typeof draw
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
       if (/^\d\d:\d\d$/.test(args[0]) && !firstOpacity.has(args[0])) firstOpacity.set(args[0], this.globalAlpha)
       if (this.globalAlpha === 1) labels.add(args[0])
       return fillText.apply(this, args)
     }
-    return { labels, firstOpacity }
+    return { labels, firstOpacity, photoWidths }
   })
 
   await exportButton.click()
@@ -538,6 +570,11 @@ test('export as video records the whole flight and offers the file', async ({ pa
       }),
   )
   expect(seconds).toBeGreaterThan(5)
+  const size = await done.locator('video').evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight])
+  expect(size[0]).toBeGreaterThanOrEqual(880)
+  expect(size[1]).toBeGreaterThanOrEqual(1918)
+  expect(size[1]).toBeLessThanOrEqual(1920)
+  expect(await recording.evaluate(r => Math.max(...r.photoWidths))).toBeGreaterThan(0.75)
   expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
   expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
 
@@ -563,4 +600,81 @@ test('a frame delay after jumping to a photo at 4× still shows the selected pho
   await page.clock.fastForward(1100)
 
   await expect(popup(page)).toHaveAttribute('data-photo-id', stops[0]!)
+})
+
+test('the photo and its date fit above the controls when turning a small phone', async ({ page }) => {
+  const fitWarnings: string[] = []
+  page.on('console', message => {
+    if (message.text().includes('Map cannot fit within canvas')) fitWarnings.push(message.text())
+  })
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { id } = await seed(page)
+  await page.evaluate(async id => {
+    const db = await import('/src/storage/index.ts' as string)
+    const [first] = await db.listPhotos(id)
+    await db.updatePhoto(first.id, { caption: '直向與橫向的照片說明'.repeat(15) })
+  }, id)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page).locator('img')).toBeVisible()
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [1200, 720]] as const) {
+    await page.setViewportSize({ width, height })
+    if (width === 390) {
+      await expect.poll(() => popup(page).locator('img').evaluate(img => img.clientWidth)).toBeGreaterThan(292)
+    }
+    await expect.poll(() => popup(page).evaluate(btn => {
+      const box = (node: Element) => node.getBoundingClientRect()
+      const card = box(document.querySelector('[role=slider]')!.parentElement!)
+      const figure = box(btn.querySelector('figure')!)
+      const image = box(btn.querySelector('img')!)
+      const text = box(btn.querySelector('figcaption')!)
+      return image.height > 20 && figure.top > 0 && figure.bottom < card.top &&
+        text.bottom <= figure.bottom && image.bottom <= figure.bottom
+    })).toBe(true)
+  }
+  await page.getByRole('slider').press('End')
+  await expect(root(page)).toHaveAttribute('data-state', 'ended')
+  await expect(popup(page)).toBeHidden()
+  expect(fitWarnings).toEqual([])
+})
+
+test('connects the photo only while its pin is visible on the map', async ({ page }) => {
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const wide = { width: 1600, height: 900 }
+  await page.setViewportSize(wide)
+  const { id, stops } = await seed(page)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page)).toHaveAttribute('data-photo-id', stops[0]!)
+
+  const line = page.locator('svg[class*="leaderLayer"] path')
+  const pin = page.locator('.maplibregl-marker[class*="_stop_"]').first()
+  const coveredBy = () => pin.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    if (hit?.closest('button[data-photo-id]')) {
+      return 'photo'
+    }
+    if (hit?.closest('[class*="_card_"]')) {
+      return 'controls'
+    }
+    return hit?.closest('.maplibregl-map') ? 'map' : 'outside'
+  })
+
+  await expect.poll(coveredBy).toBe('map')
+  await expect(line).not.toHaveAttribute('d', '')
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(coveredBy).toBe('photo')
+  await expect(line).toHaveAttribute('d', '')
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(coveredBy).toBe('controls')
+  await expect(line).toHaveAttribute('d', '')
+
+  await page.setViewportSize(wide)
+  await expect.poll(coveredBy).toBe('map')
+  await expect(line).not.toHaveAttribute('d', '')
 })

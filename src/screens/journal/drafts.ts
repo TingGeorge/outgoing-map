@@ -129,7 +129,11 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
 
     chain.current = chain.current.then(async () => {
       const value = latest.current
-      if (value === saved.current) return
+      if (value === saved.current) {
+        dropDraft(whereRef.current, value)
+        setStatus(state => state === 'dirty' || state === 'error' ? 'saved' : state)
+        return
+      }
 
       setStatus('saving')
 
@@ -137,7 +141,12 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
         await saveRef.current(value)
         saved.current = value
         base.current = fingerprint(value)
-        dropDraft(whereRef.current, value)
+        // Another edit may have landed while IndexedDB was committing. Rebase that draft
+        // so a reload before the next debounce can recover it, especially for captions.
+        const pending = readDraft(keyOf(whereRef.current))
+        if (latest.current !== value && pending?.text === latest.current) {
+          writeDraft(whereRef.current, latest.current, base.current)
+        } else dropDraft(whereRef.current, value)
         setStatus(latest.current === value ? 'saved' : 'dirty')
       } catch {
         setStatus('error')

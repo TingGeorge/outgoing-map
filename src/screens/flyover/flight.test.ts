@@ -3,6 +3,7 @@ import { buildRoute } from '../../core'
 import { formatKm, formatMetres, formatTime } from '../../ui'
 import {
   advancePlayback,
+  recordingRatio,
   angleDelta,
   buildTimeline,
   easeAngle,
@@ -263,4 +264,16 @@ describe('tile trouble', () => {
     expect(tileTrouble(mix(0, 8), 50)).toBe(true)
     expect(tileTrouble(mix(0, 8), 50_000)).toBe(false)
   })
+})
+
+test('the final hold expires even with multiple post-hike photos at one distance', () => {
+  const tl = buildTimeline(1000, [0, 0, 1000, 1000])
+  expect(tl.stopTimes.map(t => at(tl, t).stop)).toEqual([0, 1, 2, 3])
+  expect(at(tl, tl.duration)).toEqual({ distanceM: 1000, stop: -1 })
+})
+
+test('recording targets full HD in landscape and portrait independent of screen density', () => {
+  expect(recordingRatio(390, 844) * 844).toBeCloseTo(1920)
+  expect(recordingRatio(1280, 720)).toBeCloseTo(1.5)
+  expect(recordingRatio(1200, 900)).toBeCloseTo(1.2)
 })

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { parseGpx } from '../../core'
 import { goBack } from '../../router'
-import { PHOTO_FAILURE, addPhotos, deleteTrip, exportTrip, saveTrack } from '../../storage'
+import { PHOTO_FAILURE, addPhotos, getTrip, deleteTrip, exportTrip, saveTrack } from '../../storage'
 import type { PhotoImportFailure, TrackPoint, Trip } from '../../types'
 import { Button, ConfirmDialog, Dialog, DownloadIcon, ProgressBar, ShareIcon, Spinner, toast } from '../../ui'
 import { afterOverlays, useBackToClose } from './overlays'
@@ -41,7 +41,9 @@ export function useTripActions(trip: Trip, reload: () => Promise<void>) {
 
       setAdding({ phase: 'done', added: result.added.length, duplicates, failed })
     } catch (e) {
-      setAdding({ phase: 'done', added: 0, duplicates: 0, failed: [{ fileName: '', reason: (e as Error).message }] })
+      const saved = await getTrip(trip.id).catch(() => undefined)
+      const added = Math.max(0, (saved?.photoCount ?? 0) - trip.photoCount)
+      setAdding({ phase: 'done', added, duplicates: 0, failed: [{ fileName: '', reason: (e as Error).message }] })
     }
 
     await reload()

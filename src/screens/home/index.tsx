@@ -17,6 +17,7 @@ import {
   SettingsIcon,
   Spinner,
   formatDate,
+  formatDateRange,
   formatKm,
   formatMetres,
   formatTime,
@@ -34,8 +35,9 @@ function greeting(now: number): string {
   return '夜深了，'
 }
 
-function tripDate(trip: Trip): number {
-  return trip.startAt ?? trip.createdAt
+function tripDate(trip: Trip): string {
+  if (trip.startAt === null) return `建立於 ${formatDate(trip.createdAt, true)}`
+  return formatDateRange(trip.startAt, trip.endAt, true)
 }
 
 function useCover(trip: Trip, size: 'full' | 'thumb'): string | undefined {
@@ -112,7 +114,7 @@ function FeaturedTrip({ trip }: { trip: Trip }) {
       <div className={s.recentBody}>
         <div className={s.recentTitleRow}>
           <h2 className={s.recentTitle}>{trip.title}</h2>
-          <span className={s.muted}>{formatDate(tripDate(trip))}</span>
+          <span className={s.muted}>{tripDate(trip)}</span>
         </div>
         <div className={s.chips}>
           {stats && stats.distanceM > 0 && <Chip>{formatKm(stats.distanceM)} 公里</Chip>}
@@ -134,7 +136,7 @@ function EarlierTrip({ trip, index }: { trip: Trip; index: number }) {
         size="sm"
         tilt={index % 2 === 0 ? -2.5 : 2}
         caption={trip.title}
-        meta={formatDate(tripDate(trip))}
+        meta={tripDate(trip)}
       >
         <div className={s.thumb}>
           {url ? <img src={url} alt={`${trip.title}的封面照片`} loading="lazy" decoding="async" /> : <Scene seed={trip.id} />}
@@ -189,7 +191,22 @@ function Skeleton() {
 export function HomeScreen() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [now] = useState(Date.now)
+  const [now, setNow] = useState(Date.now)
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      tick()
+      setAttempt(n => n + 1)
+    }
+    const timer = window.setInterval(tick, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false

@@ -201,6 +201,11 @@
 }
 
 @media (max-width: 359px) {
+  .pill {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
   .side {
     width: 44px;
     height: 44px;
@@ -332,16 +337,6 @@
     grid-area: credit;
   }
 
-  .popIn,
-  .popOut {
-    top: calc(max(var(--safe-top), 8px) + 60px);
-    left: calc(24px + var(--safe-left));
-    width: min(170px, 30vw);
-  }
-
-  .pop img {
-    max-height: 30vh;
-  }
 }
 
 .leaderLayer {
@@ -367,14 +362,15 @@
 .popOut {
   position: absolute;
   z-index: 2;
-  top: calc(max(var(--safe-top), 12px) + 84px);
-  left: calc(36px + var(--safe-left));
-  width: min(210px, 56vw);
-  transform-origin: 40% 90%;
+  --photo-top: calc(max(var(--safe-top), 12px) + 68px);
+  --photo-room: max(64px, calc(var(--card-top, 100dvh) - var(--photo-top) - 12px));
+  top: var(--photo-top);
+  left: calc(16px + var(--safe-left));
+  width: min(640px, calc(50% - 40px - var(--safe-left)));
 }
 
 .popIn {
-  animation: pop-in 320ms var(--ease-out) both;
+  animation: pop-in 220ms var(--ease-out) both;
 }
 
 .popOut {
@@ -384,28 +380,19 @@
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.86);
   }
 }
 
 @keyframes pop-out {
   to {
     opacity: 0;
-    transform: scale(0.94);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-    }
   }
 }
 
 .pop {
   display: block;
-  width: 100%;
+  width: min(100%, max(168px, calc((var(--photo-room) - 44px) * var(--shot-ratio) + 12px)));
+  margin-inline: auto;
   padding: 0;
   border: 0;
   background: none;
@@ -414,12 +401,39 @@
 }
 
 .pop figure {
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.38);
+  max-height: var(--photo-room);
+  padding: 6px;
+  gap: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
 }
 
-.pop img {
-  max-height: 34vh;
-  object-fit: cover;
+.pop figure > div {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--shot-ratio);
+  min-height: 0;
+  background: transparent;
+}
+
+.pop figure img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pop figcaption {
+  flex: none;
+  padding: 0 2px;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.pop figcaption > span:first-child:not(:only-child) {
+  font-size: var(--text-sm);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 .pop:focus-visible {
@@ -428,21 +442,69 @@
   border-radius: 10px;
 }
 
-/* Leave the route marker visible beside the photo on a phone. */
-@media (max-width: 719px) {
+@media (max-width: 719px) and (orientation: portrait) {
   .popIn,
   .popOut {
+    --photo-room: max(64px, calc(var(--card-top, 100dvh) - var(--photo-top) - 56px));
     left: calc(12px + var(--safe-left));
-    width: min(210px, calc(50% - 32px - var(--safe-left)));
+    right: calc(12px + var(--safe-right));
+    width: auto;
+  }
+
+  .card {
+    gap: 6px;
+    padding: 12px 14px 8px;
+  }
+
+  .scrubber {
+    height: 44px;
   }
 }
 
-@media (min-width: 720px) {
+@media (max-width: 719px) and (orientation: portrait) and (max-height: 720px) {
+  .card {
+    bottom: max(var(--safe-bottom), 8px);
+    padding: 6px 12px;
+    gap: 3px;
+  }
+
+  .distance {
+    margin-top: 0;
+  }
+
+  .controls {
+    min-height: 48px;
+  }
+
+  .main {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
   .popIn,
   .popOut {
-    top: 96px;
-    left: max(36px, calc(50% - 380px));
-    width: 260px;
+    --photo-top: calc(max(var(--safe-top), 8px) + 56px);
+  }
+
+  .pop {
+    width: 100%;
+  }
+
+  .pop figure {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .pop figure > div {
+    flex: 1;
+    min-width: 0;
+    height: calc(var(--photo-room) - 12px);
+  }
+
+  .pop figcaption {
+    max-width: 45%;
   }
 }
 

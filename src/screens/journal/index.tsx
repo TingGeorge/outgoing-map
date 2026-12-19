@@ -28,16 +28,16 @@ import {
   formatDuration,
   formatKm,
   formatMetres,
-  formatTime,
+  formatPhotoSpan,
   toast,
 } from '../../ui'
 import { useTripActions } from './actions'
-import { routeSections } from './sections'
+import { photoNotes, recordingGaps } from './sections'
 import { short } from './text'
 import { applyDrafts } from './drafts'
 import { afterOverlays, useBackToClose, useOverlayHome } from './overlays'
 import { Diary } from './Diary'
-import { MapHero, type Scrub } from './MapHero'
+import { MapHero, MapProblem, type Problem, type Scrub } from './MapHero'
 import { Profile } from './Profile'
 import { Timeline } from './Timeline'
 import { Viewer } from './Viewer'
@@ -83,7 +83,18 @@ export function JournalScreen({ tripId }: JournalScreenProps) {
     try {
       const data = await read(tripId, !drafted.current)
       drafted.current = true
-      if (mine === seq.current) setState(data ? { status: 'ready', data } : { status: 'missing' })
+      if (mine !== seq.current) return
+      if (!data) return setState({ status: 'missing' })
+      setState(previous => {
+        // Keep zoom and POIs when just a caption, title or cover changed.
+        const before = previous.status === 'ready' && previous.data.route
+        if (before && before.source === data.route.source && before.points.length === data.route.points.length &&
+          before.points.every((p, i) => {
+            const q = data.route.points[i]!
+            return p.lat === q.lat && p.lon === q.lon && p.time === q.time && p.ele === q.ele && p.segment === q.segment
+          })) return { status: 'ready', data: { ...data, route: before } }
+        return { status: 'ready', data }
+      })
     } catch (e) {
       if (mine === seq.current) setState({ status: 'error', message: (e as Error).message })
     }
@@ -141,7 +152,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const { trip, photos, route, profile } = data
 
   const [pois, setPois] = useState<PoiOnRoute[]>([])
-  const routeKey = `${route.points.length}:${route.totalDistanceM}`
+  const [mapProblem, setMapProblem] = useState<Problem | null>(null)
 
   useEffect(() => {
     let gone = false
@@ -155,7 +166,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
     return () => {
       gone = true
     }
-  }, [routeKey])
+  }, [route])
 
   const timeline = useMemo(() => buildTimeline(route, photos, pois), [route, photos, pois])
   const ordered = useMemo(() => timeline.flatMap((item) => (item.kind === 'photo' ? [item.photo] : [])), [timeline])
@@ -180,14 +191,16 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const first = route.points[0]
   const last = route.points.at(-1)
   const loop = !!first && !!last && route.points.length > 1 && distanceM(first, last) < 150
-  const hasMap = route.points.length > 0
+  const hasMap = route.points.length > 0 || photos.some(p => p.gps)
+  const playable = route.totalDistanceM >= 1
   const stats = trip.stats
   const hasEle = route.points.some((p) => p.ele !== null)
   const shot = photos.flatMap((p) => (p.takenAt === null ? [] : [p.takenAt]))
-  const photoSpan = stats && !stats.durationMs && shot.length > 0
-  const shotFrom = shot.length ? formatTime(Math.min(...shot)) : ''
-  const shotTo = shot.length ? formatTime(Math.max(...shot)) : ''
-  const gaps = useMemo(() => routeSections(route).slice(1).map(([p]) => p!.distanceM), [route])
+  const photoSpan = !stats?.durationMs && shot.length > 0
+  const breaks = useMemo(() => recordingGaps(route), [route])
+  const gaps = useMemo(() => breaks.map(gap => gap.distance), [breaks])
+  const notes = useMemo(() => photoNotes(route, photos, breaks), [route, photos, breaks])
+  const intervals = breaks.flatMap(({ start, end }) => start !== null && end !== null && end > start ? [formatPhotoSpan(start, end)] : [])
 
   const menuAction = (fn: () => void) => () => {
     setMenu(false)
@@ -200,7 +213,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         <BackIcon />
       </IconButton>
       <span className={s.controlsEnd}>
-        {route.points.length >= 2 && (
+        {playable && (
           <Button variant="dark" href={href({ name: 'fly', id: trip.id })} icon={<PlayIcon size={18} />}>
             立體播放
           </Button>
@@ -217,6 +230,8 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       {hasMap ? (
         <MapHero
           route={route}
+          unavailable={mapProblem === 'load' || mapProblem === 'webgl'}
+          onProblem={setMapProblem}
           photos={photos}
           pois={pois}
           expanded={expanded}
@@ -242,9 +257,31 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
               <EditIcon size={20} />
             </IconButton>
           </div>
+          {hasMap && (
+            <div className={s.mapStatus} role="status">
+              {mapProblem === 'key' ? (
+                <>
+                  <span>地圖暫時打不開</span>
+                  <a href={href({ name: 'settings' })}>前往設定</a>
+                </>
+              ) : mapProblem === 'offline' ? (
+                <>
+                  <span>地圖需要網路</span>
+                  <button type="button" onClick={() => location.reload()}>重新載入</button>
+                </>
+              ) : (
+                <>
+                  <span>{trip.hasTrack ? 'GPX 軌跡' : '照片定位'} ・ {photos.length} 張照片</span>
+                  {trip.startAt !== null && <span>台灣時間</span>}
+                </>
+              )}
+            </div>
+          )}
         </header>
 
-        {!hasMap && (
+        {hasMap && (mapProblem === 'load' || mapProblem === 'webgl') && <MapProblem problem={mapProblem} />}
+
+        {!route.points.length && (
           <Notice
             tone="info"
             title="這趟還沒有路線"
@@ -254,7 +291,9 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
               </Button>
             }
           >
-            {photos.length > 0
+            {hasMap
+              ? '地圖已標出照片的位置。缺少拍攝時間，無法判斷行走順序。可以匯入當天的 GPX 檔。'
+              : photos.length > 0
               ? '照片裡沒有位置資訊，所以畫不出路線。匯入當天的 GPX 檔，路線和照片就會出現在地圖上。'
               : '匯入當天的 GPX 檔，或加入有位置資訊的照片，路線就會出現在地圖上。'}
           </Notice>
@@ -270,13 +309,21 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
           </div>
         )}
 
-        {photoSpan && (
-          <p className={s.date}>
-            照片拍攝於 {shotFrom === shotTo ? shotFrom : `${shotFrom} 到 ${shotTo}`}
+        {route.source === 'gpx' && gaps.length > 0 && (
+          <p className={s.routeNote}>
+            {intervals.length === gaps.length && intervals.length <= 3
+              ? `${intervals.join('、')} 缺少軌跡。總時間包含這些時段，距離和爬升只計算有記錄的路段。`
+              : `軌跡分為 ${gaps.length + 1} 段，段與段之間不計距離和爬升。`}
           </p>
         )}
 
-        {route.source === 'photos' && hasMap && (
+        {photoSpan && (
+          <p className={s.date}>
+            照片拍攝於 {formatPhotoSpan(shot[0]!, shot.at(-1)!)}
+          </p>
+        )}
+
+        {route.source === 'photos' && route.points.length > 0 && (
           <Notice
             tone="info"
             action={
@@ -285,14 +332,14 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
               </Button>
             }
           >
-            路線由照片位置連成，匯入 GPX 會更準。
+            {playable ? '路線由照片位置連成，匯入 GPX 會更準。' : '照片的位置不足以連成路線。請加入在不同位置拍攝、有時間的照片，或匯入 GPX。'}
           </Notice>
         )}
 
-        {profile && <Profile route={route} profile={profile} scrub={scrub} gaps={gaps} />}
+        {profile && route.totalDistanceM > 0 && <Profile route={route} profile={profile} scrub={scrub} gaps={gaps} />}
 
         {timeline.length > 0 ? (
-          <Timeline items={timeline} loop={loop} onOpen={setViewing} />
+          <Timeline items={timeline} notes={notes} loop={loop} onOpen={setViewing} />
         ) : (
           <EmptyState title="還沒有照片">從右上角的選單加入當天的照片，它們會依拍攝時間排進這一天。</EmptyState>
         )}
@@ -319,6 +366,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       {viewing !== null && (
         <Viewer
           photos={ordered}
+          notes={notes}
           photoId={viewing}
           tripId={trip.id}
           coverId={trip.coverPhotoId}
