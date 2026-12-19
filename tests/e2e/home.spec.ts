@@ -233,3 +233,34 @@ test('search filters titles, clears empty results and does not discard trips', a
   await page.getByLabel('行程排序').selectOption('oldest')
   await expect(names).toHaveText(original.reverse())
 })
+
+test('a Home Screen iPhone keeps a solid header across the top and controls below the safe area', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15' })
+  })
+  await page.setViewportSize({ width: 393, height: 852 })
+  await seed(page, ['第一趟', '第二趟', '第三趟', '第四趟'])
+  const header = page.locator('header')
+  const search = page.getByRole('searchbox')
+  const create = page.getByRole('link', { name: '新的回憶' })
+  await expect(search).toBeVisible()
+  await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(header).toHaveCSS('position', 'sticky')
+
+  for (const inset of [0, 59, 62]) {
+    await page.evaluate(px => document.documentElement.style.setProperty('--safe-top', px + 'px'), inset)
+    const box = (await header.boundingBox())!
+    expect(box.x).toBe(0)
+    expect(box.y).toBe(0)
+    expect(box.width).toBe(393)
+    expect((await create.boundingBox())!.y).toBeGreaterThanOrEqual(inset + 28)
+    expect((await search.boundingBox())!.y).toBeGreaterThan(box.height)
+  }
+
+  await page.evaluate(() => window.scrollTo(0, 260))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+  expect((await header.boundingBox())!.y).toBe(0)
+  await create.click()
+  await expect(page).toHaveURL(/#\/new$/)
+})

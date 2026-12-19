@@ -20,6 +20,30 @@ main.page {
   gap: 12px;
 }
 
+/* An opaque, full-width top edge helps iOS keep the status bar blur off the first row. */
+@media (max-width: 480px) and (orientation: portrait) {
+  main.page.installed {
+    padding-top: 0;
+    animation: none;
+  }
+
+  .installed .header {
+    --left: calc(var(--gutter) + var(--safe-left));
+    --right: calc(var(--gutter) + var(--safe-right));
+
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 calc(-1 * var(--right)) -12px calc(-1 * var(--left));
+    padding: calc(var(--safe-top) + 32px) var(--right) 12px var(--left);
+    background: var(--color-bg);
+  }
+
+  .installed :is(input, select, .tripLink, .quickPlay) {
+    scroll-margin-top: calc(var(--safe-top) + 96px);
+  }
+}
+
 .title {
   gap: 9px;
   font-size: clamp(1.3rem, 6vw, 1.6rem);

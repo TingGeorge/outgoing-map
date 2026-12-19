@@ -1,9 +1,7 @@
-import { memo, useEffect, useRef, useState } from 'react'
-import { getPhotoUrl } from '../../storage'
+import { memo } from 'react'
 import type { Photo, TimelineItem } from '../../types'
-import { dayNumber, Polaroid, SectionTitle, formatDate, formatMetres, formatTime } from '../../ui'
+import { dayNumber, PhotoPreview, Polaroid, SectionTitle, formatDate, formatMetres, formatTime } from '../../ui'
 import { POI_KIND, photoAlt } from './text'
-import { release } from './urls'
 import s from './journal.module.css'
 
 const COUNT = ['', '一', '兩', '三', '四', '五', '六', '七', '八', '九', '十']
@@ -137,59 +135,14 @@ function PhotoCard({ photo, note, onOpen }: { photo: Photo; note?: string; onOpe
   return (
     <div className={s.photoCard}>
       <Polaroid alt={alt} caption={photo.caption.trim() || undefined} meta={missing || undefined}>
-        <LazyThumb photo={photo} alt={alt} />
+        <PhotoPreview
+          photoId={photo.id}
+          className={s.thumb}
+          alt={alt}
+          aspectRatio={`${photo.width || 4} / ${photo.height || 3}`}
+        />
       </Polaroid>
       <button type="button" className={s.photoHit} aria-label={`打開照片：${alt}`} onClick={() => onOpen(photo.id)} />
-    </div>
-  )
-}
-
-function LazyThumb({ photo, alt }: { photo: Photo; alt: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(false)
-  const [url, setUrl] = useState<string>()
-  const img = useRef<HTMLImageElement | null>(null)
-
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '800px 0px' },
-    )
-
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    if (!near) return
-
-    let gone = false
-    let created: string | undefined
-
-    void getPhotoUrl(photo.id, 'thumb').then((u) => {
-      if (!u) return
-      if (gone) return URL.revokeObjectURL(u)
-      created = u
-      setUrl(u)
-    }, () => {})
-
-    return () => {
-      gone = true
-      if (created) release(created, img.current)
-    }
-  }, [near, photo.id])
-
-  return (
-    <div ref={ref} className={s.thumb} style={{ aspectRatio: `${photo.width || 4} / ${photo.height || 3}` }}>
-      {url && <img ref={(n) => void (n && (img.current = n))} src={url} alt={alt} decoding="async" />}
     </div>
   )
 }
