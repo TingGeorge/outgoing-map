@@ -145,6 +145,7 @@
 }
 
 .welcomeTitle {
+  text-wrap: balance;
   font-family: var(--font-hand);
   font-weight: 700;
   font-size: var(--text-2xl);

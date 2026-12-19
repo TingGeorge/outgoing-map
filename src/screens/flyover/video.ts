@@ -231,7 +231,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const vw = Math.max(view.width, 1)
     const vh = Math.max(view.height, 1)
     // Keep labels and photos at their original size if the screen rotates during capture.
-    const k = overlayScale ||= Math.min(W / vw, H / vh)
+    const k = overlayScale ||= Math.min(W / vw, H / vh, W / 260, H / 320)
     const m = Math.max(W / vw, H / vh)
     const ox = (W - vw * m) / 2
     const oy = (H - vh * m) / 2
@@ -273,9 +273,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       const appear = current >= 0 ? 1 : 1 - Math.min(age / POP_OUT_MS, 1)
       if (current < 0 && age >= POP_OUT_MS) leaving = -1
       else {
-        const at = view.stops[showing]
-        const pin = at && view.project(...at)
-        polaroid(ctx, k, showing, appear, pin ? { x: ox + pin.x * m, y: oy + pin.y * m } : null)
+        drawPhoto(ctx, k, showing, appear)
       }
     }
 
@@ -302,91 +300,64 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     return now - photoVisibleAt >= MIN_VISIBLE_MS
   }
 
-  function polaroid(c: CanvasRenderingContext2D, k: number, i: number, appear: number, pin: { x: number; y: number } | null) {
-    const stop = overlay.stops[i]!
-    const img = pics.get(i)?.img ?? null
-    const fw = c.canvas.width / k
-    const wide = fw >= 720
-    const pw = (wide ? 260 : Math.min(210, fw / 2 - 32)) * k
-    const px = (wide ? Math.max(36, fw / 2 - 380) : 12) * k
-    const py = Math.min(108 * k, c.canvas.height * 0.27)
-    const pad = 8 * k
-    const iw = pw - pad * 2
-    const ratio = img ? img.naturalHeight / Math.max(img.naturalWidth, 1) : 0.75
-    const foot = ((stop.meta ? 46 : 34) + (stop.unmappedReason ? 32 : 0)) * k
-    const ih = Math.min(iw * ratio, c.canvas.height * 0.34, Math.max(32 * k, c.canvas.height - py - foot - 40 * k))
-    const ph = pad + ih + foot
-    const tilt = ((i % 2 ? 3 : -3) * Math.PI) / 180
-    const scale = 0.86 + 0.14 * appear
-
-    c.save()
-    c.globalAlpha = appear
-    c.translate(px + pw * 0.4, py + ph * 0.9)
-    c.rotate(tilt)
-    c.scale(scale, scale)
-    c.translate(-pw * 0.4, -ph * 0.9 + (1 - appear) * 12 * k)
-
-    c.shadowColor = 'rgba(0, 0, 0, 0.38)'
-    c.shadowBlur = 36 * k
-    c.shadowOffsetY = 16 * k
-    c.fillStyle = COLOR.paper
-    roundRect(c, 0, 0, pw, ph, 6 * k)
-    c.fill()
-    c.shadowColor = 'transparent'
-
-    c.fillStyle = '#C9D3B8'
-    c.fillRect(pad, pad, iw, ih)
-    if (img) {
-      const s = Math.max(iw / img.naturalWidth, ih / img.naturalHeight)
-      const sw = iw / s
-      const sh = ih / s
-      c.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, pad, pad, iw, ih)
+  function drawPhoto(c: CanvasRenderingContext2D, k: number, index: number, opacity: number) {
+    const img = pics.get(index)?.img
+    if (!img) {
+      return
     }
 
-    c.textBaseline = 'alphabetic'
+    const stop = overlay.stops[index]!
+    const { width, height } = c.canvas
+    const pad = 6 * k
+    const textHeight = ((stop.caption ? 22 : 0) + (stop.meta ? 20 : 0) + (stop.unmappedReason ? 18 : 0)) * k
+
+    // Keep the whole image between the title and credits, even for a portrait shot in a landscape movie.
+    const top = 88 * k
+    const bottom = height - (width < 480 * k ? 78 : 58) * k
+    const room = Math.max(1, bottom - top - textHeight - 2 * pad)
+    const scale = Math.min((width - 36 * k) / img.naturalWidth, room / img.naturalHeight)
+    const w = Math.max(1, Math.round(img.naturalWidth * scale))
+    const h = Math.max(1, Math.round(img.naturalHeight * scale))
+    const frameWidth = Math.max(w, 220 * k) + 2 * pad
+    const frameHeight = h + textHeight + 2 * pad
+    const y = Math.round(top + (bottom - top - frameHeight) / 2)
+
+    c.save()
+    c.globalAlpha = opacity
+    c.fillStyle = COLOR.paper
+    c.shadowColor = 'rgba(0, 0, 0, 0.38)'
+    c.shadowBlur = 24 * k
+    c.shadowOffsetY = 10 * k
+    roundRect(c, (width - frameWidth) / 2, y, frameWidth, frameHeight, 6 * k)
+    c.fill()
+    c.shadowColor = 'transparent'
+    c.drawImage(img, Math.round((width - w) / 2), Math.round(y + pad), w, h)
+
+    const maxText = frameWidth - 2 * pad
+    let baseline = y + pad + h
+    c.textAlign = 'center'
     c.fillStyle = COLOR.ink
-    c.font = `700 ${15 * k}px ${hand}`
-    const caption = stop.caption ? ellipsis(c, stop.caption, iw) : ''
-    let y = pad + ih + 22 * k
-    if (caption) {
-      c.fillText(caption, pad, y)
-      y += 18 * k
+    if (stop.caption) {
+      c.font = `700 ${15 * k}px ${hand}`
+      baseline += 21 * k
+      c.fillText(ellipsis(c, stop.caption, maxText), width / 2, baseline)
     }
     if (stop.meta) {
       c.fillStyle = COLOR.muted
-      c.font = `500 ${12 * k}px ${body}`
-      c.fillText(stop.meta, pad, caption ? y : y - 2 * k)
+      c.font = `500 ${13 * k}px ${body}`
+      baseline += 18 * k
+      c.fillText(stop.meta, width / 2, baseline, maxText)
       if (stop.unmappedReason) {
-        c.fillText('未標在地圖上', pad, y + 15 * k, iw)
-        c.fillText(`（${stop.unmappedReason}）`, pad, y + 30 * k, iw)
+        baseline += 17 * k
+        const note = '未標在地圖上'
+        const reason = `（${stop.unmappedReason}）`
+        const split = (width + c.measureText(note).width - c.measureText(reason).width) / 2
+        c.textAlign = 'right'
+        c.fillText(note, split, baseline)
+        c.textAlign = 'left'
+        c.fillText(reason, split, baseline)
       }
     }
-    c.restore()
-
-    if (current !== i || !pin) return
-
-    const ax = px + pw * 0.55
-    const ay = py + ph - 6 * k
-    const hx = pin.x
-    const hy = pin.y
-    const dx = hx - ax
-    const dy = hy - ay
-    const len = Math.hypot(dx, dy)
-    if (len < 24 * k) return
-
-    c.save()
-    c.globalAlpha = appear
-    c.strokeStyle = COLOR.white
-    c.lineWidth = 2.5 * k
-    c.lineCap = 'round'
-    c.setLineDash([2 * k, 7 * k])
-    c.shadowColor = 'rgba(0, 0, 0, 0.6)'
-    c.shadowBlur = 3 * k
-    c.shadowOffsetY = 1 * k
-    c.beginPath()
-    c.moveTo(ax, ay)
-    c.quadraticCurveTo(ax + dx * 0.15, ay + dy * 0.7, hx - (dx / len) * 14 * k, hy - (dy / len) * 14 * k)
-    c.stroke()
     c.restore()
   }
 

@@ -535,13 +535,21 @@ test('export as video records the whole flight and offers the file', async ({ pa
   const recording = await page.evaluateHandle(() => {
     const labels = new Set<string>()
     const firstOpacity = new Map<string, number>()
+    const photoWidths: number[] = []
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof draw>) {
+      if (args[0] instanceof HTMLImageElement && this.canvas.height >= 1918) {
+        photoWidths.push(Number(args.at(-2)) / this.canvas.width)
+      }
+      return draw.apply(this, args)
+    } as typeof draw
     const fillText = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (...args) {
       if (/^\d\d:\d\d$/.test(args[0]) && !firstOpacity.has(args[0])) firstOpacity.set(args[0], this.globalAlpha)
       if (this.globalAlpha === 1) labels.add(args[0])
       return fillText.apply(this, args)
     }
-    return { labels, firstOpacity }
+    return { labels, firstOpacity, photoWidths }
   })
 
   await exportButton.click()
@@ -566,6 +574,7 @@ test('export as video records the whole flight and offers the file', async ({ pa
   expect(size[0]).toBeGreaterThanOrEqual(880)
   expect(size[1]).toBeGreaterThanOrEqual(1918)
   expect(size[1]).toBeLessThanOrEqual(1920)
+  expect(await recording.evaluate(r => Math.max(...r.photoWidths))).toBeGreaterThan(0.75)
   expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
   expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['未標在地圖上', '（缺少地點資訊）']))
 
@@ -611,6 +620,9 @@ test('the photo and its date fit above the controls when turning a small phone',
   await expect(popup(page).locator('img')).toBeVisible()
   for (const [width, height] of [[320, 568], [568, 320], [390, 844], [1200, 720]] as const) {
     await page.setViewportSize({ width, height })
+    if (width === 390) {
+      await expect.poll(() => popup(page).locator('img').evaluate(img => img.clientWidth)).toBeGreaterThan(292)
+    }
     await expect.poll(() => popup(page).evaluate(btn => {
       const box = (node: Element) => node.getBoundingClientRect()
       const card = box(document.querySelector('[role=slider]')!.parentElement!)
@@ -625,4 +637,44 @@ test('the photo and its date fit above the controls when turning a small phone',
   await expect(root(page)).toHaveAttribute('data-state', 'ended')
   await expect(popup(page)).toBeHidden()
   expect(fitWarnings).toEqual([])
+})
+
+test('connects the photo only while its pin is visible on the map', async ({ page }) => {
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const wide = { width: 1600, height: 900 }
+  await page.setViewportSize(wide)
+  const { id, stops } = await seed(page)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page)).toHaveAttribute('data-photo-id', stops[0]!)
+
+  const line = page.locator('svg[class*="leaderLayer"] path')
+  const pin = page.locator('.maplibregl-marker[class*="_stop_"]').first()
+  const coveredBy = () => pin.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    if (hit?.closest('button[data-photo-id]')) {
+      return 'photo'
+    }
+    if (hit?.closest('[class*="_card_"]')) {
+      return 'controls'
+    }
+    return hit?.closest('.maplibregl-map') ? 'map' : 'outside'
+  })
+
+  await expect.poll(coveredBy).toBe('map')
+  await expect(line).not.toHaveAttribute('d', '')
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(coveredBy).toBe('photo')
+  await expect(line).toHaveAttribute('d', '')
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(coveredBy).toBe('controls')
+  await expect(line).toHaveAttribute('d', '')
+
+  await page.setViewportSize(wide)
+  await expect.poll(coveredBy).toBe('map')
+  await expect(line).not.toHaveAttribute('d', '')
 })

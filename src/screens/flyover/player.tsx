@@ -111,7 +111,7 @@ function flightClock(ms: number, multiDay: boolean) {
   return `${month}/${day} ${formatTime(ms)}`
 }
 
-function PhotoPop({ photo, index, onOpen, multiDay }: { photo: Photo; index: number; onOpen: () => void; multiDay: boolean }) {
+function PhotoPop({ photo, onOpen, multiDay }: { photo: Photo; onOpen: () => void; multiDay: boolean }) {
   const url = usePhotoUrl(photo.id)
 
   return (
@@ -119,7 +119,7 @@ function PhotoPop({ photo, index, onOpen, multiDay }: { photo: Photo; index: num
       type="button"
       className={s.pop}
       aria-label="放大這張照片"
-      style={{ '--shot-ratio': `${photo.width || 4} / ${photo.height || 3}` } as CSSProperties}
+      style={{ '--shot-ratio': (photo.width || 4) / (photo.height || 3) } as CSSProperties}
       data-photo-id={photo.id}
       onClick={onOpen}
     >
@@ -127,8 +127,8 @@ function PhotoPop({ photo, index, onOpen, multiDay }: { photo: Photo; index: num
         alt={photo.caption || '沿途的照片'}
         src={url}
         caption={photo.caption || undefined}
-        meta={<>{flightClock(photo.takenAt, multiDay)}{photo.unmappedReason && <><br />未標在地圖上<br />（{photo.unmappedReason}）</>}</>}
-        tilt={index % 2 ? 3 : -3}
+        meta={<>{flightClock(photo.takenAt, multiDay)}{photo.unmappedReason && <>　未標在地圖上（{photo.unmappedReason}）</>}</>}
+        tilt={0}
       />
     </button>
   )
@@ -334,6 +334,12 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         pointer.pop = pop
         pointer.x = info.stopX
         pointer.y = info.stopY
+
+        // A projected GPS point can be off screen or hidden under the controls.
+        const target = document.elementFromPoint(info.stopX, info.stopY)
+        if (!mapRef.current?.contains(target)) {
+          return leader.setAttribute('d', '')
+        }
 
         const box = pop.getBoundingClientRect()
         const ax = box.left + box.width * 0.55
@@ -577,7 +583,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
                 if (leaving) setShownPhoto(-1)
               }}
             >
-              <PhotoPop key={photo.id} photo={photo} index={shownPhoto} onOpen={openPhoto} multiDay={multiDay} />
+              <PhotoPop key={photo.id} photo={photo} onOpen={openPhoto} multiDay={multiDay} />
             </div>
           )}
         </>

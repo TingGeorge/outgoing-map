@@ -135,6 +135,21 @@
   font-weight: 700;
 }
 
+@media (max-width: 1023px) {
+  main.form {
+    gap: 16px;
+  }
+
+  .picked {
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .form input {
+    scroll-margin-bottom: calc(100px + var(--safe-bottom));
+  }
+}
+
 @media (min-width: 1024px) {
   main.form {
     display: grid;

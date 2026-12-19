@@ -218,7 +218,11 @@ export function startFlight(
   const frameHiker = () => {
     const h = map!.getContainer().clientHeight
     const insets = hooks.insets()
-    const y = insets.top + Math.max(h - insets.top - insets.bottom, 0) * CHASE.focusY
+    // Reserve the same strip for the hiker below every portrait photo, without jumping at each stop.
+    const width = container.clientWidth
+    const portraitPhotos = stops.length > 0 && width < 720 && width <= h && !draw
+    const room = Math.max(h - insets.top - insets.bottom, 0)
+    const y = insets.top + (portraitPhotos ? Math.max(room / 2, room - 28) : room * CHASE.focusY)
     map!.setPadding({ top: Math.max(0, 2 * y - h), bottom: Math.max(0, h - 2 * y), left: 0, right: 0 })
   }
 
@@ -526,7 +530,10 @@ export function startFlight(
       // Render extra map detail for recording, then restore the interactive resolution.
       const ratio = next ? recordingRatio(container.clientWidth, container.clientHeight) : screenRatio
       if (ratio !== map.getPixelRatio()) map.setPixelRatio(ratio)
-      if (next) map.triggerRepaint()
+      if (next) {
+        frameHiker()
+        map.triggerRepaint()
+      }
     },
 
     play() {
