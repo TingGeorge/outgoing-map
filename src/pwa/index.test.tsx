@@ -138,6 +138,50 @@ describe('InstallHint', () => {
 })
 
 describe('warmFonts', () => {
+  it('limits concurrent font requests and retries only a missing subset', async () => {
+    vi.useFakeTimers()
+    const urls = Array.from({ length: 11 }, (_, i) => 'https://fonts.gstatic.com/' + i)
+    let active = 0
+    let peak = 0
+    let failures = 0
+    const fetchMock = vi.fn(async (url: string) => {
+      peak = Math.max(++active, peak)
+      await Promise.resolve()
+      active--
+      if (url === urls[3] && failures++ === 0) throw new TypeError('no response')
+      return { status: 200, arrayBuffer: async () => new ArrayBuffer(1) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const complete = warmFonts(urls, new AbortController().signal, 2)
+      await vi.runAllTimersAsync()
+      await complete
+      expect(peak).toBeLessThanOrEqual(4)
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([...urls, urls[3]])
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stops warming on page exit even with a retry scheduled', async () => {
+    vi.useFakeTimers()
+    const abort = new AbortController()
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('no response'))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const complete = warmFonts(['https://fonts.gstatic.com/a'], abort.signal, 2)
+      await vi.advanceTimersByTimeAsync(100)
+      abort.abort()
+      await vi.runAllTimersAsync()
+      await complete
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('swallows rejected, aborted and unreadable fetches without an unhandled rejection', async () => {
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)

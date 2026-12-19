@@ -284,6 +284,30 @@ test('without the tile servers it says the 3D view needs a network connection', 
   await expect(page.getByText('立體畫面需要網路連線').first()).toBeVisible(READY)
 })
 
+test('retries only a completely missing terrain source and starts after it recovers', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page, { photos: false })
+  const retries: string[] = []
+  await page.exposeFunction('trackRetry', (source: string) => retries.push(source))
+  await page.evaluate(async () => {
+    const lib = await (await import('/src/map/maplibre.ts' as string)).loadMapLibre()
+    const refresh = lib.Map.prototype.refreshTiles
+    lib.Map.prototype.refreshTiles = function (source: string) {
+      void (window as unknown as { trackRetry: (name: string) => void }).trackRetry(source)
+      return refresh.call(this, source)
+    }
+  })
+  let errors = 0
+  await page.route('https://s3.amazonaws.com/elevation-tiles-prod/**', async route => {
+    if (retries.includes('terrain')) return route.fallback()
+    errors++
+    return route.abort('failed')
+  })
+  await open(page, id)
+  expect(errors).toBeGreaterThan(0)
+  expect(retries).toEqual(['terrain'])
+})
+
 test('when no imagery loads at all it does not fly over nothing and offers a retry', async ({ page }) => {
   const { id } = await seed(page, { photos: false })
   await page.route(/wmts\.nlsc\.gov\.tw/, () => {})

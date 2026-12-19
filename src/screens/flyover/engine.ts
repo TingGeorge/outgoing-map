@@ -122,6 +122,9 @@ export function startFlight(
   let raf = 0
   let repaint = 0
   let readyTimer = 0
+  let retryTimer = 0
+  let retried = false
+  const retryable = new Set<string>()
   let isReady = false
   let tileErrors = 0
   let troubleOn = false
@@ -587,6 +590,7 @@ export function startFlight(
       cancelAnimationFrame(raf)
       cancelAnimationFrame(repaint)
       clearTimeout(readyTimer)
+      clearTimeout(retryTimer)
       clearInterval(troubleTimer)
       const old = map
       map = null
@@ -610,6 +614,7 @@ export function startFlight(
 
   const markReady = () => {
     if (isReady || destroyed || !map) return
+    clearTimeout(retryTimer)
     if (!hiker || !loadedTiles.has('photo') || !loadedTiles.has(TERRAIN_SOURCE_ID)) {
       clearTimeout(readyTimer)
       return hooks.fail('network')
@@ -689,7 +694,11 @@ export function startFlight(
         return
       }
 
-      if (isNetworkTileError(e.error)) tileEvents.push({ at: performance.now(), ok: false })
+      if (isNetworkTileError(e.error)) {
+        tileEvents.push({ at: performance.now(), ok: false })
+        const limited = (e.error as { status?: number } | undefined)?.status === 429
+        if (!isReady && !limited && (e.sourceId === 'photo' || e.sourceId === TERRAIN_SOURCE_ID)) retryable.add(e.sourceId)
+      }
       judgeTrouble()
     })
 
@@ -749,7 +758,24 @@ export function startFlight(
       m.jumpTo({ center: overview!.center, zoom: overview!.zoom, pitch: overview!.pitch, bearing: overview!.bearing })
 
       m.on('idle', () => {
-        if (!isReady && (tileErrors > 0 || (loadedTiles.has('photo') && loadedTiles.has(TERRAIN_SOURCE_ID)))) markReady()
+        if (isReady || destroyed || retryTimer) return
+        if (loadedTiles.has('photo') && loadedTiles.has(TERRAIN_SOURCE_ID)) return markReady()
+        if (!tileErrors) return
+
+        // A burst of failed requests can leave an entire source empty on the
+        // first idle event. Retry only that source, within the original deadline.
+        const missing = [...retryable].filter(id => !loadedTiles.has(id))
+        if (retried || !navigator.onLine || !missing.length) return markReady()
+        retried = true
+        retryTimer = window.setTimeout(() => {
+          retryTimer = 0
+          if (destroyed || isReady) return
+          if (!navigator.onLine) return markReady()
+          for (const id of missing) {
+            if (!loadedTiles.has(id)) m.refreshTiles(id)
+          }
+          m.triggerRepaint()
+        }, 800)
       })
 
       last = performance.now()
