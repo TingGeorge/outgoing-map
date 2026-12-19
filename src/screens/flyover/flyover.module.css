@@ -29,7 +29,7 @@
 .pill {
   height: var(--touch);
   padding: 0 18px;
-  border-radius: 22px;
+  border-radius: var(--radius-md);
   background: var(--color-card);
   display: flex;
   align-items: center;
@@ -77,7 +77,7 @@
   padding: 16px 18px 12px;
   border-radius: var(--radius-sheet);
   background: var(--color-card);
-  box-shadow: var(--shadow-float);
+  box-shadow: 0 6px 28px #11291926;
 }
 
 .cardHead {
@@ -190,14 +190,14 @@
   height: 48px;
   background: var(--color-moss);
   color: var(--color-ink);
+  border-radius: var(--radius-md);
 }
 
 .main {
   width: 64px;
   height: 64px;
-  background: var(--color-ink);
-  color: var(--color-white);
-  box-shadow: 0 8px 18px rgba(36, 53, 44, 0.3);
+  background: var(--color-action);
+  color: var(--color-ink);
 }
 
 @media (max-width: 359px) {
@@ -285,7 +285,7 @@
     column-gap: 14px;
     row-gap: 2px;
     padding: 8px 16px 2px;
-    border-radius: 22px;
+    border-radius: var(--radius-md);
   }
 
   .cardHead {

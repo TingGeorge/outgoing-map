@@ -46,7 +46,8 @@ test('the journal puts the map beside the story and keeps the map in view while 
   await page.mouse.move(1100, 500)
   await page.mouse.wheel(0, 600)
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
-  expect((await map.boundingBox())!.y).toBe(0)
+  // Sticky positions can land on a fractional CSS pixel after the story scrolls.
+  expect(Math.abs((await map.boundingBox())!.y)).toBeLessThanOrEqual(0.5)
 
   await expect(page.getByRole('button', { name: /放大地圖|展開地圖/ })).toHaveCount(0)
   expect(await noSideScroll(page)).toBe(true)
@@ -59,18 +60,20 @@ test('home uses the width of the window for the trips', async ({ page }) => {
   const cards = page.locator('a[href^="#/trip/"]')
   await expect(cards).toHaveCount(5)
 
-  const featured = (await cards.first().boundingBox())!
-  expect(featured.width).toBeGreaterThan(900)
-
-  const tops = await cards.evaluateAll((els) => els.slice(1).map((e) => Math.round(e.getBoundingClientRect().top)))
-  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(40)
-  expect(await noSideScroll(page)).toBe(true)
+  const columns = () => cards.evaluateAll(els => {
+    const top = els[0]!.getBoundingClientRect().top
+    return els.filter(el => Math.abs(el.getBoundingClientRect().top - top) < 2).length
+  })
+  expect(await columns()).toBe(3)
+  const grid = page.getByRole('region', { name: '我的行程' })
+  expect((await grid.boundingBox())!.width).toBeGreaterThan(900)
+  await expect(page.getByRole('button', { name: /^立體播放/ })).toHaveCount(5)
 
   await page.setViewportSize({ width: 960, height: 800 })
-  const narrow = (await cards.first().boundingBox())!
-  const cover = (await cards.first().locator('> div').first().boundingBox())!
-  expect(narrow.width).toBeLessThanOrEqual(480)
-  expect(cover.width).toBeGreaterThan(narrow.width - 40)
+  await expect.poll(columns).toBe(2)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(columns).toBe(1)
+  expect(await noSideScroll(page)).toBe(true)
 })
 
 test('new memory and settings lay their cards out in two columns, and the create button follows the form', async ({ page }) => {
@@ -108,12 +111,13 @@ test('home with no memories yet puts the new memory button in the header and the
   expect(Math.abs(button.y + button.height / 2 - (settings.y + settings.height / 2))).toBeLessThan(4)
 
   const steps = (await page.getByRole('list').first().boundingBox())!
-  const scene = (await page.locator('section[aria-labelledby="first-run"] svg').last().boundingBox())!
+  const scene = (await page.locator('section[aria-labelledby="first-run"] img').last().boundingBox())!
   expect(scene.x).toBeGreaterThan(steps.x + steps.width)
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(create).toHaveCount(1)
-  expect((await create.boundingBox())!.y).toBeGreaterThan(600)
+  expect((await create.boundingBox())!.y).toBeLessThan(80)
+  expect((await create.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })
 
 test('narrow screens like the key tutorial sit in the middle of the window', async ({ page }) => {

@@ -1,3 +1,11 @@
+.scenery {
+  width: 100%;
+  height: clamp(136px, 25dvh, 228px);
+  object-fit: cover;
+  object-position: 64% center;
+  border-radius: var(--radius-md);
+}
+
 .top {
   display: flex;
   align-items: center;
@@ -15,13 +23,13 @@
 .seg {
   flex: 0 1 28px;
   min-width: 12px;
-  height: 6px;
+  height: 4px;
   border-radius: 3px;
-  background: var(--color-ridge-mid);
+  background: var(--color-moss-strong);
 }
 
 .segOn {
-  background: var(--color-ink);
+  background: var(--color-leaf);
 }
 
 .stepLabel {
@@ -52,7 +60,7 @@
 
 .body {
   font-size: var(--text-md);
-  line-height: 1.8;
+  line-height: 1.7;
   color: var(--color-ink-body);
 }
 
@@ -63,7 +71,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: var(--color-card);
+  background: var(--color-moss);
   border-radius: var(--radius-md);
 }
 

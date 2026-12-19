@@ -29,7 +29,7 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-card);
 }
 
 .hint {
@@ -63,8 +63,8 @@
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background: var(--color-moss);
-  color: var(--color-leaf);
+  background: var(--color-action);
+  color: var(--color-ink);
 }
 
 .fileName {
@@ -103,7 +103,8 @@
 .summary {
   gap: var(--space-3);
   padding: var(--space-5);
-  box-shadow: var(--shadow-soft);
+  background: var(--color-moss);
+  border-inline-start: 4px solid var(--color-leaf);
 }
 
 .summaryHead {

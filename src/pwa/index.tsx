@@ -53,7 +53,7 @@ export function keepFontsOffline(): void {
   const sw = navigator.serviceWorker
   const style = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]')
   // Chromium can expose a CSSStyleSheet even when the link failed.
-  const hasFaces = () => [...document.fonts].some(face => face.family.includes('LXGW WenKai TC'))
+  const hasFaces = () => [...document.fonts].some(face => face.family.includes('Noto Sans TC'))
   if (!sw || !style || (sw.controller && hasFaces())) return
 
   const abort = new AbortController()
