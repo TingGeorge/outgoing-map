@@ -230,6 +230,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       {hasMap ? (
         <MapHero
           route={route}
+          unavailable={mapProblem === 'load' || mapProblem === 'webgl'}
           onProblem={setMapProblem}
           photos={photos}
           pois={pois}

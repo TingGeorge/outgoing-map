@@ -1,5 +1,6 @@
 import type { JumpToOptions, LngLat, Map as MapLibreMap, Marker } from 'maplibre-gl'
 import type { FlightStop } from './stops'
+import { flightGpu } from '../../map/gpu'
 import { loadMapLibre, type MapLibre } from '../../map/maplibre'
 import { ROUTE_COLOR, TERRAIN_EXAGGERATION, TERRAIN_SOURCE_ID, flyoverStyle, routeLayers } from '../../map/sources'
 import {
@@ -116,8 +117,10 @@ export function startFlight(
   let lib: MapLibre | null = null
   let map: MapLibreMap | null = null
   let hiker: Marker | null = null
+  let gpu: ReturnType<typeof flightGpu> | undefined
   let destroyed = false
   let raf = 0
+  let repaint = 0
   let readyTimer = 0
   let isReady = false
   let tileErrors = 0
@@ -338,6 +341,10 @@ export function startFlight(
     const m = map
     if (!m || !isReady) return
 
+    // Manual navigation and recording have their own timing. Only pace normal flight.
+    const relayout = applyOnce && !transition
+    if (playing && !draw && !showSeekTarget && !relayout && gpu?.busy()) return
+
     const dt = Math.min(Math.max(0, now - last), 100) / 1000
     readPlaybackClock(now)
     if (!showSeekTarget && elapsedAtSpeed > 0) {
@@ -452,7 +459,12 @@ export function startFlight(
   }
 
   const onRender = () => {
-    if (!draw || !map || !hiker || !isReady) return
+    if (!map || !hiker) return
+    if (!draw) {
+      gpu?.submitted()
+      return
+    }
+    if (!isReady) return
 
     const c = map.getContainer()
     const at = hiker.getLngLat()
@@ -469,7 +481,12 @@ export function startFlight(
 
   // Resize immediately when the viewport turns. MapLibre's deferred resize can leave the
   // hiker and the camera at the previous orientation while terrain frames are expensive.
-  const resize = () => map?.resize()
+  const resize = () => {
+    if (!map) return
+    const canvas = map.getCanvas()
+    if (canvas.clientWidth !== container.clientWidth || canvas.clientHeight !== container.clientHeight) map.resize()
+  }
+  const sizeObserver = new ResizeObserver(resize)
   const screenRatio = Math.min(window.devicePixelRatio || 1, 2)
   const flight: Flight = {
     playing: () => playing,
@@ -566,11 +583,17 @@ export function startFlight(
     destroy() {
       destroyed = true
       removeEventListener('resize', resize)
+      sizeObserver.disconnect()
       cancelAnimationFrame(raf)
+      cancelAnimationFrame(repaint)
       clearTimeout(readyTimer)
       clearInterval(troubleTimer)
-      map?.remove()
+      const old = map
       map = null
+      if (!old) return
+      old.off('render', onRender)
+      if (!gpu || !isReady) old.remove()
+      else gpu.dispose(() => old.remove())
     },
   }
 
@@ -611,11 +634,27 @@ export function startFlight(
 
     const mgl = lib
 
+    // Loading terrain tiles requests redraws independently of the playback loop.
+    class FlightMap extends mgl.Map {
+      override triggerRepaint() {
+        if (destroyed) return
+        if (!draw && gpu?.busy()) {
+          if (!repaint) repaint = requestAnimationFrame(() => {
+            repaint = 0
+            this.triggerRepaint()
+          })
+          return
+        }
+        super.triggerRepaint()
+      }
+    }
+
     try {
-      map = new mgl.Map({
+      map = new FlightMap({
         container,
         style: flyoverStyle(),
         attributionControl: false,
+        trackResize: false,
         pixelRatio: screenRatio,
         maxPitch: 72,
         minZoom: 8,
@@ -630,11 +669,13 @@ export function startFlight(
     }
 
     const m = map
+    gpu = flightGpu(m.getCanvas().getContext('webgl2'))
     readyTimer = window.setTimeout(markReady, READY_TIMEOUT_MS)
     fromLngLat = new mgl.LngLat(0, 0)
     toLngLat = new mgl.LngLat(0, 0)
 
     m.on('error', (e) => {
+      if (destroyed) return
       const fromTiles = 'sourceId' in e
       if (!fromTiles) {
         if (!isReady) hooks.fail('map')
@@ -653,13 +694,14 @@ export function startFlight(
     })
 
     m.on('sourcedata', (e) => {
+      if (destroyed) return
       if (e.tile?.state !== 'loaded') return
 
       loadedTiles.add(e.sourceId)
       tileEvents.push({ at: performance.now(), ok: true })
     })
 
-    m.on('webglcontextlost', () => hooks.fail('map'))
+    m.on('webglcontextlost', () => { if (!destroyed) hooks.fail('map') })
     m.on('render', onRender)
 
     m.on('movestart', (e) => {
@@ -670,6 +712,7 @@ export function startFlight(
     })
 
     addEventListener('resize', resize)
+    sizeObserver.observe(container)
     m.on('resize', () => flight.relayout())
 
     m.once('style.load', () => {

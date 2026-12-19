@@ -6,6 +6,30 @@
   background: #E2EAD0;
 }
 
+.loadingMap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(80px + var(--safe-top)) 48px calc(24px + var(--overlap));
+  gap: 16px;
+  background: #E2EAD0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.loadingMap svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-height: 48vh;
+  color: var(--color-accent);
+  overflow: visible;
+}
+
 .heroExpanded {
   position: fixed;
   z-index: 40;

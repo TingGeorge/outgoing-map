@@ -891,6 +891,31 @@ test.describe('a recording gap', () => {
     await useFakeKey(page)
   })
 
+  test('keeps a segmented route preview and working journal when WebGL is unavailable', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = new Proxy(original, {
+        apply(target, canvas, args) {
+          return String(args[0]).includes('webgl') ? null : Reflect.apply(target, canvas, args)
+        },
+      })
+    })
+    const xml = walkGpx([
+      { lat: 24.1674, from: '2026-11-07T00:00:00Z' },
+      { lat: 24.2124, from: '2026-11-07T00:15:00Z' },
+    ])
+    const id = await seed(page, { gpxXml: xml })
+    await openTrip(page, id)
+    await expect(page.getByText('這個瀏覽器無法顯示地圖')).toBeVisible()
+    const preview = page.getByRole('img', { name: '路線預覽' })
+    await expect(preview).toBeVisible()
+    await expect(preview.locator('polyline')).toHaveCount(2)
+    await expect(page.getByRole('button', { name: '放大地圖' })).toHaveCount(0)
+    await expect(photoButtons(page)).toHaveCount(4)
+    await noHorizontalScroll(page)
+    await shot(page, 'route-preview')
+  })
+
   test('is not drawn across: the route has two parts, the profile breaks, scrubbing still works', async ({ page }) => {
     await recordRoute(page)
     const xml = walkGpx([

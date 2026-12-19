@@ -6,7 +6,7 @@ import { loadMapLibre, mapContainer, type MapLibre } from '../../map/maplibre'
 import { flatStyle, routeLayers } from '../../map/sources'
 import { getPhotoUrl } from '../../storage'
 import type { LatLon, Photo, PoiOnRoute, Route } from '../../types'
-import { CloseIcon, ExpandIcon, IconButton, Notice, formatMetres } from '../../ui'
+import { CloseIcon, ExpandIcon, IconButton, Notice, Spinner, formatMetres } from '../../ui'
 import { photoAlt } from './text'
 import { routeSections } from './sections'
 import { release } from './urls'
@@ -26,6 +26,7 @@ interface Props {
   onOpenPhoto: (id: string) => void
   scrub: RefObject<Scrub | null>
   controls: ReactNode
+  unavailable: boolean
   onProblem: (problem: Problem | null) => void
 }
 
@@ -145,7 +146,37 @@ function chrome(section: Element | null | undefined): DOMRect[] {
   return Array.from(nodes, (n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
 }
 
-export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, onOpenPhoto, scrub, controls, onProblem }: Props) {
+// Keep the recorded sections visible while the GPU is busy or WebGL isn't available.
+function RoutePreview({ route, area, loading }: { route: Route; area: Bounds; loading: boolean }) {
+  const trace = useMemo(() => {
+    const [west, south, east, north] = area
+    const cos = Math.cos(((south + north) / 2) * Math.PI / 180)
+    const scale = 1000 / Math.max((east - west) * cos, north - south, 1e-8)
+    const width = Math.max(1, (east - west) * cos * scale)
+    const height = Math.max(1, (north - south) * scale)
+    const lines = routeSections(route).filter(section => section.length > 1).map((section) => {
+      const step = Math.max(1, Math.ceil(section.length / 2000))
+      return section.filter((_, i) => i % step === 0 || i === section.length - 1)
+        .map(p => `${Math.round((p.lon - west) * cos * scale)},${Math.round((north - p.lat) * scale)}`).join(' ')
+    })
+    return { width, height, lines }
+  }, [route, area])
+
+  return (
+    <div className={s.loadingMap}>
+      {trace.lines.length > 0 && (
+        <svg role="img" aria-label="路線預覽" viewBox={`0 0 ${trace.width} ${trace.height}`}>
+          {trace.lines.map((points, i) => (
+            <polyline key={i} points={points} vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </svg>
+      )}
+      {loading ? <Spinner label="載入路線地圖" /> : <span>{trace.lines.length ? '路線預覽' : '地圖無法顯示'}</span>}
+    </div>
+  )
+}
+
+export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, onOpenPhoto, scrub, controls, unavailable, onProblem }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<{ map: MlMap; lib: MapLibre } | null>(null)
   const [ready, setReady] = useState(false)
@@ -465,7 +496,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     <section className={expanded ? `${s.hero} ${s.heroExpanded}` : s.hero} aria-label="路線地圖">
       <div ref={container} className={`${s.map} ${mapContainer}`} />
 
-      {ready && entire.join(',') !== hike.join(',') && (
+      {(!ready || unavailable) && <RoutePreview route={route} area={area} loading={!unavailable} />}
+      {ready && !unavailable && entire.join(',') !== hike.join(',') && (
         <button type="button" className={s.fitPhotos} onClick={() => setShowAll(!showAll)}>
           {showAll ? '看完整路線' : '顯示全部照片位置'}
         </button>
@@ -480,7 +512,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       ) : (
         <>
           <div className={s.controls}>{controls}</div>
-          {ready && (
+          {ready && !unavailable && (
             <div className={s.expand}>
               <IconButton label="放大地圖" onClick={onExpand}>
                 <ExpandIcon size={20} />
