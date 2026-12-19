@@ -502,7 +502,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
 
   return (
     <section className={expanded ? `${s.hero} ${s.heroExpanded}` : s.hero} aria-label="路線地圖">
-      <div ref={container} className={`${s.map} ${mapContainer}`} />
+      <div ref={container} className={`${s.map} ${mapContainer}`} data-ready={ready && !unavailable} />
 
       {(!ready || unavailable) && <RoutePreview route={route} area={area} loading={!unavailable} />}
       {ready && !unavailable && (hasRemote || entire.join(',') !== hike.join(',')) && (

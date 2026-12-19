@@ -26,6 +26,31 @@ async function createTrip(page: Page) {
   return page.url()
 }
 
+test('a slow first launch shows a status until the app is ready', async ({ page }) => {
+  const entry = /\/assets\/index-[^/]+\.js$/
+  let release!: () => void
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+
+  await page.route(entry, async route => {
+    await gate
+    await route.continue()
+  })
+  const status = page.getByRole('status').filter({ hasText: '正在載入登山回憶' })
+
+  try {
+    await page.goto('', { waitUntil: 'commit' })
+    await expect(status).toBeVisible()
+    await expect(page.getByRole('button', { name: '重新載入' })).toBeHidden()
+  } finally {
+    release()
+  }
+
+  await expect(page.locator('h1').first()).toBeVisible()
+  await expect(status).toHaveCount(0)
+})
+
 test('install icons decode at their declared sizes offline, including the iPhone icon', async ({ page, request }) => {
   await controlled(page)
 

@@ -225,7 +225,10 @@ test.describe('with a stored key', () => {
 
       await page.getByRole('button', { name: '看這趟日誌' }).click()
       await expect(page).toHaveURL(/#\/trip\//)
-      await expect(page.getByRole('heading', { level: 1 })).toBeAttached()
+      await expect(page.getByRole('heading', { level: 1, name: '合歡北峰' })).toBeVisible()
+
+      // The journal can render before the non-blocking font stylesheet finishes loading.
+      await page.waitForLoadState('load')
       await expect(failed(page)).toHaveCount(0)
       expect(loads).toBe(Math.min(hits, 1))
     })

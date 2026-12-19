@@ -225,6 +225,7 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
 
 function FullImage({ photo }: { photo: Photo }) {
   const [url, setUrl] = useState<string>()
+  const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const img = useRef<HTMLImageElement | null>(null)
 
@@ -249,9 +250,27 @@ function FullImage({ photo }: { photo: Photo }) {
   }, [photo.id])
 
   if (failed) return <p className={s.viewerFail}>這張照片讀不出來。</p>
-  if (!url) return <Spinner label="照片載入中" />
 
-  return <img ref={(n) => void (n && (img.current = n))} className={s.full} src={url} alt={photoAlt(photo)} onError={() => setFailed(true)} draggable={false} />
+  return (
+    <>
+      {!loaded && <span className={s.photoWait}><Spinner label="照片載入中" /></span>}
+      {url && (
+        <img
+          ref={node => {
+            if (node) {
+              img.current = node
+            }
+          }}
+          className={s.full}
+          src={url}
+          alt={photoAlt(photo)}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          draggable={false}
+        />
+      )}
+    </>
+  )
 }
 
 function Caption({ photo, reload }: { photo: Photo; reload: () => Promise<void> }) {

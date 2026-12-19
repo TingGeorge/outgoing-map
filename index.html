@@ -15,11 +15,80 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?icon-v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" crossorigin />
+    <link rel="stylesheet" media="print" onload="this.media='all'"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" crossorigin />
     <title>登山回憶</title>
+    <style>
+      /* This shell is visible only while the entry module is still on its way. */
+      #launch {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        background: white;
+        color: #18271a;
+        font: 600 17px/1.5 system-ui, sans-serif;
+        animation: launch-in 140ms var(--ease-out, ease-out) 250ms both;
+      }
+
+      #launch img {
+        border-radius: 16px;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        #launch [role="status"]::before {
+          content: "";
+          display: inline-block;
+          width: 12px;
+          height: 12px;
+          margin-right: 9px;
+          vertical-align: -1px;
+          border: 2px solid #dfe8dd;
+          border-top-color: #216439;
+          border-radius: 50%;
+          animation: launch-spin 800ms linear infinite;
+        }
+      }
+
+      @keyframes launch-spin {
+        to { transform: rotate(1turn); }
+      }
+
+      #launch button {
+        position: absolute;
+        top: calc(50% + 84px);
+        min-height: 44px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 10px;
+        color: inherit;
+        background: #99ef73;
+        font: inherit;
+        cursor: pointer;
+        animation: launch-retry 0s 10s both;
+      }
+
+      @keyframes launch-in {
+        from { visibility: hidden; opacity: 0; }
+        to { visibility: visible; opacity: 1; }
+      }
+
+      @keyframes launch-retry {
+        from { visibility: hidden; }
+        to { visibility: visible; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="launch">
+        <img src="./icon.svg?icon-v=2" width="72" height="72" alt="" />
+        <div role="status">正在載入登山回憶…</div>
+        <button type="button" onclick="location.reload()">重新載入</button>
+      </div>
+    </div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

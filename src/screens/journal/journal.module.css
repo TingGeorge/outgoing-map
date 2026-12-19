@@ -562,14 +562,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .map[data-ready="true"],
   .thumb img {
-    animation: thumb-in 240ms var(--ease-out);
+    animation: reveal-media 180ms var(--ease-out);
   }
 }
 
-@keyframes thumb-in {
+@keyframes reveal-media {
   from {
-    opacity: 0;
+    opacity: .45;
   }
 }
 
@@ -817,6 +818,14 @@
   touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.photoWait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 
 .full {

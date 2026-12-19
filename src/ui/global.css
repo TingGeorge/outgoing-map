@@ -84,13 +84,6 @@ button,
 .screen-loading {
   justify-content: center;
   align-items: center;
-  animation: appear 200ms 300ms both;
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
 }
 
 .visually-hidden {
