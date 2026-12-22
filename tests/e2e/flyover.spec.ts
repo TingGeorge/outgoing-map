@@ -624,6 +624,37 @@ test('export as video asks for a speed, records with a cancel button, and Escape
   await expect(page.getByRole('dialog', { name: '影片做好了' })).toHaveCount(0)
 })
 
+test('the movie of a trip over two days shows the distance and elevation in full', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page, { photos: false })
+  await page.evaluate(async (id) => {
+    const storage = await import('/src/storage/index.ts' as string)
+    const points: { time: number }[] = await storage.getTrack(id)
+    const nextDay = points.map((p, i) => (i < points.length / 2 ? p : { ...p, time: p.time + 24 * 3600_000 }))
+    await storage.saveTrack(id, nextDay)
+  }, id)
+  await open(page, id)
+
+  const exportButton = page.getByRole('button', { name: '匯出影片' })
+  test.skip((await exportButton.count()) === 0, 'this browser cannot record a canvas')
+
+  const labels = await page.evaluateHandle(() => {
+    const seen = new Set<string>()
+    const fillText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      seen.add(args[0])
+      return fillText.apply(this, args)
+    }
+    return seen
+  })
+
+  await exportButton.click()
+  await page.getByRole('button', { name: '開始錄影' }).click()
+  await expect.poll(() => labels.evaluate((seen) => [...seen].some((text) => /^已走 [\d.]+ 公里・海拔 [\d,]+ 公尺$/.test(text))), { timeout: 20_000 }).toBe(true)
+  expect(await labels.evaluate((seen) => [...seen].filter((text) => text.endsWith('…')))).toEqual([])
+  await page.getByRole('button', { name: '取消' }).click()
+})
+
 test('export as video records the whole flight and offers the file', async ({ page }) => {
   test.setTimeout(360_000)
   await fakeImagery(page)
