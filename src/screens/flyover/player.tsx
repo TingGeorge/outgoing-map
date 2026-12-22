@@ -21,11 +21,15 @@ import {
   Spinner,
   VideoIcon,
   calendarDate,
+  canShareFile,
   dayNumber,
+  downloadFile,
   formatDateRange,
   formatKm,
   formatMetres,
   formatTime,
+  saveFile,
+  saveHint,
   toast,
 } from '../../ui'
 import { SPEEDS, startFlight, type FailReason, type Flight, type FlightState, type Speed } from './engine'
@@ -421,11 +425,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
           progress: (fraction, seconds) => setVideo((v) => (v?.phase === 'recording' ? { phase: 'recording', fraction, seconds } : v)),
           done: (blob) => {
             const file = new File([blob], videoFileName(data.trip.title, data.trip.startAt ?? data.trip.createdAt, format.ext), { type: format.type })
-            let share = false
-            try {
-              share = navigator.canShare?.({ files: [file] }) ?? false
-            } catch {}
-            setVideo({ phase: 'done', file, url: URL.createObjectURL(file), share })
+            setVideo({ phase: 'done', file, url: URL.createObjectURL(file), share: canShareFile(file) })
           },
           fail: () => stopVideo('影片沒有錄成功，請再試一次。', 'error'),
         },
@@ -569,29 +569,11 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   }
 
   const deliverVideo = async (file: File, share: boolean) => {
-    if (share) {
-      try {
-        // No title: the iPhone would save it next to the video as a second file, text.txt.
-        await navigator.share({ files: [file] })
-        setVideo(null)
-        return
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return
-      }
-    }
-
-    const url = URL.createObjectURL(file)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = file.name
-    a.rel = 'noopener'
-    document.body.append(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    const outcome = share ? await saveFile(file) : downloadFile(file)
+    if (outcome === 'cancelled' || outcome === 'opened') return
 
     setVideo(null)
-    toast(`已下載 ${file.name}`, { tone: 'success' })
+    if (outcome === 'downloaded') toast(`已下載 ${file.name}`, { tone: 'success' })
   }
 
   const stops = data?.stops ?? []
@@ -827,6 +809,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
           <p className={s.fileLine}>
             {video.file.name}（{sizeLabel(video.file.size)}）
           </p>
+          {saveHint(video.file) && <p className={s.fileLine}>{saveHint(video.file, '儲存影片')}</p>}
         </Dialog>
       )}
 
