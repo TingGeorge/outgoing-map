@@ -315,13 +315,13 @@ test.describe('with a fake key', () => {
 
   test('exports through the share sheet when files can be shared', async ({ page }) => {
     await page.addInitScript(() => {
-      const w = window as unknown as { __shared?: { name: string; head: number[] } }
+      const w = window as unknown as { __shared?: { keys: string[]; name: string; head: number[] } }
       Object.defineProperty(navigator, 'canShare', { configurable: true, value: (d: { files?: File[] }) => !!d.files?.length })
       Object.defineProperty(navigator, 'share', {
         configurable: true,
         value: async (d: { files: File[] }) => {
           const file = d.files[0]!
-          w.__shared = { name: file.name, head: Array.from(new Uint8Array(await file.slice(0, 2).arrayBuffer())) }
+          w.__shared = { keys: Object.keys(d), name: file.name, head: Array.from(new Uint8Array(await file.slice(0, 2).arrayBuffer())) }
         },
       })
     })
@@ -337,8 +337,9 @@ test.describe('with a fake key', () => {
     await dialog.getByRole('button', { name: '儲存匯出檔' }).click()
 
     await expect(page.getByText('已交給分享選單')).toBeVisible()
-    const shared = await page.evaluate(() => (window as unknown as { __shared?: { name: string; head: number[] } }).__shared)
-    expect(shared).toEqual({ name: '合歡北峰-2026-11-07.hiking.zip', head: [0x50, 0x4b] })
+    const shared = await page.evaluate(() => (window as unknown as { __shared?: unknown }).__shared)
+    // Anything besides the file becomes a second file, text.txt, on the iPhone.
+    expect(shared).toEqual({ keys: ['files'], name: '合歡北峰-2026-11-07.hiking.zip', head: [0x50, 0x4b] })
   })
 
   test('exports as a download when sharing files is not possible', async ({ page }) => {

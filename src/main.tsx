@@ -11,6 +11,15 @@ if (viewport && ('virtualKeyboard' in navigator || /Firefox\//.test(navigator.us
   viewport.content += ', interactive-widget=resizes-content'
 }
 
+// Turning the iPhone back upright scrolls a home screen app that was at the top down by the height of the status bar,
+// and leaves the back button under the camera.
+if ('standalone' in navigator && navigator.standalone) {
+  addEventListener('resize', () => {
+    const statusBar = screen.height - innerHeight
+    if (innerHeight > innerWidth && scrollY <= statusBar) scrollTo(0, 0)
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

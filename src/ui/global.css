@@ -86,6 +86,11 @@ button,
   outline-offset: 2px;
 }
 
+/* After a tap the app moves the focus itself, and iOS draws the ring for that too. */
+:root[data-tapping] :focus-visible:not(input, textarea) {
+  outline: none;
+}
+
 .screen-loading {
   justify-content: center;
   align-items: center;

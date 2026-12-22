@@ -312,9 +312,14 @@ interface ModalProps {
 
 let keyboardUser = false
 
+function setKeyboardUser(value: boolean) {
+  keyboardUser = value
+  document.documentElement.toggleAttribute('data-tapping', !value)
+}
+
 if (typeof window !== 'undefined') {
-  addEventListener('keydown', () => (keyboardUser = true), true)
-  addEventListener('pointerdown', () => (keyboardUser = false), true)
+  addEventListener('keydown', () => setKeyboardUser(true), true)
+  addEventListener('pointerdown', () => setKeyboardUser(false), true)
 
   window.visualViewport?.addEventListener('resize', measureKeyboard)
   window.visualViewport?.addEventListener('scroll', measureKeyboard)
@@ -345,8 +350,8 @@ function Modal({ open, onClose, kind, labelledBy, label, children }: ModalProps)
       opener.current = document.activeElement as HTMLElement | null
       dialog.showModal()
 
-      const focused = document.activeElement
-      if (!keyboardUser && !(focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)) dialog.focus()
+      const canType = document.activeElement?.matches('input:not([type="radio"]), textarea')
+      if (!keyboardUser && !canType) dialog.focus()
     }
     if (!open && dialog.open) {
       dialog.close()

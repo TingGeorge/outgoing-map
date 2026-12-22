@@ -571,7 +571,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const deliverVideo = async (file: File, share: boolean) => {
     if (share) {
       try {
-        await navigator.share({ files: [file], title: data?.trip.title.slice(0, 80) })
+        // No title: the iPhone would save it next to the video as a second file, text.txt.
+        await navigator.share({ files: [file] })
         setVideo(null)
         return
       } catch (e) {
@@ -821,7 +822,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
             </>
           }
         >
-          <video className={s.preview} src={video.url} controls playsInline muted aria-label="影片預覽" />
+          {/* iOS shows a black box until a time is asked for. */}
+          <video className={s.preview} src={`${video.url}#t=0.1`} controls playsInline muted aria-label="影片預覽" />
           <p className={s.fileLine}>
             {video.file.name}（{sizeLabel(video.file.size)}）
           </p>
