@@ -161,6 +161,20 @@ test('pausing during the opening move holds the camera still', async ({ page }) 
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(3)
 })
 
+test('scrolling the wheel over the map pauses the flight', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page, { photos: false })
+  await open(page, id)
+  await expect.poll(() => distance(page), { timeout: 20_000 }).toBeGreaterThan(0)
+
+  await page.mouse.move(200, 300)
+  await page.mouse.wheel(0, -120)
+  await expect(root(page)).toHaveAttribute('data-state', 'paused')
+  const paused = await distance(page)
+  await page.waitForTimeout(700)
+  expect(await distance(page)).toBe(paused)
+})
+
 test('a photo that finishes loading after the lightbox closes is released', async ({ page }) => {
   await fakeImagery(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
