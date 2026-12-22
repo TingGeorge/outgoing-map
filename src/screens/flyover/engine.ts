@@ -726,12 +726,18 @@ export function startFlight(
     m.on('webglcontextlost', () => { if (!destroyed) hooks.fail('map') })
     m.on('render', onRender)
 
+    const letUserMove = () => {
+      if (!isReady) return
+      playing = false
+      hold()
+    }
+
     m.on('movestart', (e) => {
-      if (e.originalEvent && isReady) {
-        playing = false
-        hold()
-      }
+      if (e.originalEvent) letUserMove()
     })
+
+    // The camera moves on every frame during playback, so the wheel often gets no movestart of its own.
+    m.on('wheel', letUserMove)
 
     addEventListener('resize', resize)
     sizeObserver.observe(container)
