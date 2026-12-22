@@ -28,6 +28,29 @@ describe('parseGpx', () => {
     expect(parsed.points[2]).toMatchObject({ ele: null, time: null })
   })
 
+  test('heights an app writes for "unknown" are missing, not real climbs', () => {
+    const heights = (...values: number[]) =>
+      parseGpx(gpx11(`<trk><trkseg>${values.map((e, i) => pt(24 + i / 1000, 121, `<ele>${e}</ele>`)).join('')}</trkseg></trk>`)).points.map((p) => p.ele)
+
+    expect(heights(0, 0, 3100, 0, 3150)).toEqual([null, null, 3100, null, 3150])
+    expect(heights(-32768, 3100, 99999)).toEqual([null, 3100, null])
+    expect(heights(0, 4, 0, 320)).toEqual([0, 4, 0, 320])
+    expect(heights(0, 0)).toEqual([0, 0])
+  })
+
+  test('a time from before the recorder had a clock is missing', () => {
+    const { points } = parseGpx(gpx11(`<trk><trkseg>
+      ${pt(24, 121, '<time>1970-01-01T00:00:05Z</time>')}
+      ${pt(24.001, 121, '<time>2026-11-07T00:00:00Z</time>')}
+    </trkseg></trk>`))
+
+    expect(points.map((p) => p.time)).toEqual([null, Date.UTC(2026, 10, 7)])
+  })
+
+  test('a name on several lines becomes one line', () => {
+    expect(parseGpx(gpx11(`<trk><name>合歡\n   北峰  行程</name><trkseg>${pt(24, 121)}</trkseg></trk>`)).name).toBe('合歡 北峰 行程')
+  })
+
   test('GPX 1.0 without namespace, name on the root, time offsets and long fractions', () => {
     const parsed = parseGpx(`<gpx version="1.0"><name>北大武</name><trk><trkseg>
       ${pt(22.6, 120.7, '<time>2024-10-02T06:00:00+08:00</time>')}

@@ -991,6 +991,20 @@ test.describe('multi-day trips', () => {
     await shot(page, 'two-days', true)
   })
 
+  test('a photo from a camera with a reset clock keeps its date but does not stretch the trip', async ({ page }) => {
+    const id = await seed(page, { photos: PHOTOS.slice(0, 3) })
+    await page.evaluate(async ({ id, STORAGE }) => {
+      const bytes = new Uint8Array(await (await fetch('/tests/fixtures/hehuan-1015-nogps.jpg')).arrayBuffer())
+      const text = Array.from(bytes, (b) => String.fromCharCode(b)).join('').replaceAll('2026:11:07', '2009:01:01')
+      const file = new File([Uint8Array.from(text, (c) => c.charCodeAt(0))], 'reset.jpg', { type: 'image/jpeg' })
+      await (await import(STORAGE)).addPhotos(id, [file])
+    }, { id, STORAGE })
+    await openTrip(page, id)
+
+    await expect(page.locator('#journal-day')).toHaveText('這一天')
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['第 1 天11 月 7 日　週六', '缺少時間或位置的照片', '2009 年 1 月 1 日　週四'])
+  })
+
   test('a three-day trip across a month end', async ({ page }) => {
     const id = await seed(page, { title: '合歡北峰三天', photos: [], gpxXml: multiDayGpx('2026-11-29T00:00:00Z', '2026-12-01T08:00:00Z') })
     await openTrip(page, id)
