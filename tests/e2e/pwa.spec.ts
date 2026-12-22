@@ -51,6 +51,27 @@ test('a slow first launch shows a status until the app is ready', async ({ page 
   await expect(status).toHaveCount(0)
 })
 
+test('a launch whose main file was removed by an update loads the new page by itself, once', async ({ page }) => {
+  let asked = 0
+  const missing = (times?: number) =>
+    page.route(/\/assets\/index-[^/]+\.js$/, route => {
+      asked++
+      return route.fulfill({ status: 404, body: '' })
+    }, { times })
+
+  await missing(1)
+  await page.goto('')
+  await expect(page.locator('h1').first()).toBeVisible()
+  expect(asked).toBe(1)
+
+  // Still missing after the reload: stop there, the button for trying again appears.
+  await page.evaluate(() => sessionStorage.clear())
+  await missing()
+  await page.reload()
+  await expect(page.getByRole('button', { name: '重新載入' })).toBeVisible({ timeout: 15_000 })
+  expect(asked).toBe(3)
+})
+
 test('install icons decode at their declared sizes offline, including the iPhone icon', async ({ page, request }) => {
   await controlled(page)
 
