@@ -248,7 +248,7 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         </section>
       )}
 
-      <div className={s.sheet}>
+      <div className={s.sheet} inert={expanded}>
         <header className={s.header}>
           {trip.startAt !== null && <p className={s.date}>{formatDateRange(trip.startAt, trip.endAt, true)}</p>}
           <div className={s.titleRow}>
@@ -434,7 +434,10 @@ function TitleDialog({ open, trip, onClose, reload }: { open: boolean; trip: Tri
         <TextField
           label="這趟的名字"
           value={value}
-          onChange={setValue}
+          onChange={(title) => {
+            setValue(title)
+            setError('')
+          }}
           error={error || undefined}
           hint={value.length >= TEXT_LIMITS.title - 20 ? `${value.length} / ${TEXT_LIMITS.title}` : undefined}
           maxLength={TEXT_LIMITS.title}

@@ -56,7 +56,10 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
 
   useEffect(() => {
     return () => {
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      // Saving a caption rebuilds the map pins, so the pin that opened this may be a new element now.
+      const pin = opener?.dataset.photo && document.querySelector<HTMLElement>(`[data-photo="${opener.dataset.photo}"]`)
+      const back = opener?.isConnected ? opener : pin
+      if (back) back.focus({ preventScroll: true })
     }
   }, [opener])
 
