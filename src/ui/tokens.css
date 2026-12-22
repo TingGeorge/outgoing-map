@@ -1,28 +1,29 @@
 :root {
   color-scheme: light;
-  --color-action: #99EF73;
+  --color-action: #23272B;
+  --color-on-action: #FFFFFF;
   --color-bg: #FFFFFF;
   --color-card: #FFFFFF;
   --color-white: #FFFFFF;
   --color-note: #FCFAED;
-  --color-ink: #18271A;
-  --color-ink-body: #34463B;
-  --color-ink-muted: #58665C;
+  --color-ink: #1D1F21;
+  --color-ink-body: #3C4043;
+  --color-ink-muted: #5F6366;
   --color-accent: #B24421;
   --color-on-accent: #FFFFFF;
-  --color-moss: #F1F5F0;
-  --color-moss-strong: #DFE8DD;
-  --color-sun-soft: #EFF8D8;
-  --color-leaf: #216439;
-  --color-dot: #92BE81;
-  --color-night: #101812;
-  --color-scrim: rgba(12, 22, 16, .42);
+  --color-moss: #F3F3F2;
+  --color-moss-strong: #E1E1DF;
+  --color-sun-soft: #F3F3F2;
+  --color-leaf: #3A3F44;
+  --color-dot: #9A9DA0;
+  --color-night: #141516;
+  --color-scrim: rgba(18, 19, 20, .42);
 
   --color-sky: #F6EBD3;
   --color-sun: #F3C48D;
-  --color-ridge-far: #DCE5C8;
-  --color-ridge-mid: #CBD9B4;
-  --color-ridge-near: #A9BF8E;
+  --color-ridge-far: #E8E8E6;
+  --color-ridge-mid: #D3D4D2;
+  --color-ridge-near: #B4B6B5;
 
   --font-hand: var(--font-body);
   --font-body: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
@@ -44,12 +45,12 @@
   --radius-sheet: 18px;
   --radius-pill: 12px;
 
-  --shadow-soft: 0 1px 5px #10211812;
-  --shadow-card: 0 0 0 1px #DEE6DE;
+  --shadow-soft: 0 1px 5px #1416180F;
+  --shadow-card: 0 0 0 1px #E3E3E1;
   --shadow-photo: none;
-  --shadow-dark: 0 2px 7px #10211518;
+  --shadow-dark: 0 2px 7px #14161818;
   --shadow-accent: none;
-  --shadow-float: 0 5px 18px #081B151F;
+  --shadow-float: 0 5px 18px #1416181F;
 
   --space-1: 4px;
   --space-2: 8px;

@@ -26,7 +26,7 @@ function Scene({ seed }: { seed: string }) {
         <rect width="140" height="104" fill="#F6E2C6" />
         <circle cx="104" cy="34" r="14" fill="#F3C48D" />
         <path d="M0 78 L40 50 L72 72 L106 54 L140 76 L140 104 L0 104 Z" fill="#C7B48F" />
-        <path d="M0 90 Q70 76 140 92 L140 104 L0 104 Z" fill="#A9B98E" />
+        <path d="M0 90 Q70 76 140 92 L140 104 L0 104 Z" fill="#A89A7F" />
       </svg>
     )
   }
@@ -34,9 +34,9 @@ function Scene({ seed }: { seed: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 140 104" preserveAspectRatio="xMidYMid slice">
       <rect width="140" height="104" fill="#D5E3EA" />
-      <path d="M0 70 L34 38 L58 60 L88 26 L140 74 L140 104 L0 104 Z" fill="#9DB7A0" />
+      <path d="M0 70 L34 38 L58 60 L88 26 L140 74 L140 104 L0 104 Z" fill="#A9B4BC" />
       <path d="M88 26 L98 36 L90 40 L82 34 Z" fill="#FBFBF4" />
-      <path d="M0 84 Q70 66 140 88 L140 104 L0 104 Z" fill="#7C9A7A" />
+      <path d="M0 84 Q70 66 140 88 L140 104 L0 104 Z" fill="#87949D" />
     </svg>
   )
 }

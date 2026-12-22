@@ -41,7 +41,7 @@ export function flatStyle(key: string): MapStyle {
       },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#E2EAD0' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#ECECEA' } },
       { id: 'outdoors', type: 'raster', source: 'outdoors' },
     ],
   }

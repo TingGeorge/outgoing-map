@@ -84,8 +84,8 @@ export interface VideoRecording {
 
 const COLOR = {
   card: 'rgba(255, 255, 255, 0.96)',
-  ink: '#18271A',
-  muted: '#4E5F53',
+  ink: '#1D1F21',
+  muted: '#5F6366',
   accent: '#B84A22',
   white: '#FFFFFF',
   paper: '#FFFFFF',
