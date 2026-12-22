@@ -1377,7 +1377,7 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await viewer(page).getByRole('button', { name: '下一張' }).click()
   await expect(viewer(page).getByText(/依拍攝時間推估位置/)).toBeVisible()
   await expect(viewer(page).getByText('位置來自照片 GPS')).toHaveCount(0)
-  await expect(viewer(page).getByText('軌跡海拔 3,000 公尺')).toBeVisible()
+  await expect(viewer(page).getByText('軌跡海拔 3000 公尺')).toBeVisible()
 })
 
 async function seedPortraitTrips(page: Page) {
