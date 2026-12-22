@@ -52,6 +52,7 @@ interface Summary {
   failed: PhotoImportFailure[]
   offWindow: boolean
   error: string | null
+  notSaved: number
 }
 
 type Phase =
@@ -109,7 +110,7 @@ function FailureList({ failed }: { failed: PhotoImportFailure[] }) {
 }
 
 function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void }) {
-  const { added, undated, byTime, byPhoto, farPhoto, unplaced, failed, hadGpx, offWindow, error } = summary
+  const { added, undated, byTime, byPhoto, farPhoto, unplaced, failed, hadGpx, offWindow, error, notSaved } = summary
 
   return (
     <Screen
@@ -124,7 +125,7 @@ function ResultView({ summary, onOpen }: { summary: Summary; onOpen: () => void 
 
         {error && (
           <Notice tone="error" title="存到一半出了問題">
-            {error} 已經存下來的內容保留在這篇回憶裡。
+            {error.replace(/。?$/, '。')}已經存下來的內容保留在這篇回憶裡{notSaved > 0 && `，還有 ${notSaved} 張照片沒有加入`}。
           </Notice>
         )}
 
@@ -234,9 +235,16 @@ export function NewTripScreen() {
     const file = files[0]!
     const request = ++gpxRequest.current
     setReadingGpx(true)
+    setFormError(null)
 
     try {
-      const xml = await file.text()
+      // A cloud file that is not on the device yet fails here with the browser's own English message.
+      let xml: string
+      try {
+        xml = await file.text()
+      } catch {
+        throw new Error('讀不到這個檔案。如果它在雲端，請先下載到這台裝置')
+      }
       if (request !== gpxRequest.current) return
       const parsed = parseGpx(xml)
       const route = buildRoute(parsed.points, [])
@@ -359,6 +367,7 @@ export function NewTripScreen() {
           failed,
           offWindow: withTime.length > 0 && outside.length / withTime.length > 0.5,
           error: null,
+          notSaved: 0,
         },
       })
     } catch (error) {
@@ -391,6 +400,7 @@ export function NewTripScreen() {
           failed: [],
           offWindow: false,
           error: message,
+          notSaved: Math.max(0, photos.length - saved.photoCount),
         },
       })
     } finally {
@@ -535,7 +545,10 @@ export function NewTripScreen() {
               {photos.length ? '再加幾張' : '選擇照片'}
             </FilePicker>
             {photos.length > 0 && (
-              <Button variant="ghost" inline onClick={() => setPhotos([])}>
+              <Button variant="ghost" inline onClick={() => {
+                setPhotos([])
+                setFormError(null)
+              }}>
                 全部清除
               </Button>
             )}
