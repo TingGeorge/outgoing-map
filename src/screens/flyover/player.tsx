@@ -812,7 +812,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
             </>
           }
         >
-          <video className={s.preview} src={video.url} controls playsInline muted aria-label="影片預覽" />
+          {/* iOS shows a black box until a time is asked for. */}
+          <video className={s.preview} src={`${video.url}#t=0.1`} controls playsInline muted aria-label="影片預覽" />
           <p className={s.fileLine}>
             {video.file.name}（{sizeLabel(video.file.size)}）
           </p>
