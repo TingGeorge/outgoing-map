@@ -700,6 +700,17 @@ test('the photo and its date fit above the controls when turning a small phone',
         text.bottom <= figure.bottom && image.bottom <= figure.bottom
     })).toBe(true)
   }
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.addStyleTag({ content: 'html { font-size: 200% }' })
+  // The last photo has no GPS, so its note about the estimated place takes several lines.
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '下一張照片' }).click()
+  await expect(popup(page)).toContainText('推估位置')
+  await expect.poll(() => popup(page).evaluate(btn => {
+    const bottom = (selector: string) => btn.querySelector(selector)!.getBoundingClientRect().bottom
+    return btn.querySelector('img')!.clientHeight >= 48 && bottom('figcaption') <= bottom('figure')
+  })).toBe(true)
+
   await page.getByRole('slider').press('End')
   await expect(root(page)).toHaveAttribute('data-state', 'ended')
   await expect(popup(page)).toBeHidden()
