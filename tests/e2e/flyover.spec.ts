@@ -100,6 +100,56 @@ test('next and previous jump to the right stop and photo', async ({ page }) => {
   await expect(popup(page)).toBeVisible()
 })
 
+test('the enlarged photo keeps the keyboard, and Back closes only the photo', async ({ page }) => {
+  await fakeImagery(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { id } = await seed(page)
+  await open(page, id)
+  await page.getByRole('button', { name: '下一張照片' }).click()
+  await popup(page).focus()
+  await page.keyboard.press('Enter')
+
+  const enlarged = page.getByRole('dialog', { name: '照片' })
+  await expect(enlarged.getByRole('button', { name: '關閉照片' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !document.activeElement?.closest('[data-phase] > div'))).toBe(true)
+
+  await page.goBack()
+  await expect(enlarged).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`#/trip/${id}/fly$`))
+  await expect(popup(page)).toBeFocused()
+})
+
+test('a quick double click on close returns to the journal, not home', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page)
+  await page.goto('./#/')
+  await page.goto(`./#/trip/${id}`)
+  await open(page, id)
+
+  await page.getByRole('button', { name: '關閉播放' }).evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(page.getByRole('heading', { name: '合歡北峰' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
+})
+
+test('pausing during the opening move holds the camera still', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page)
+  await open(page, id)
+  await page.waitForTimeout(700)
+
+  const stop = page.locator('.maplibregl-marker[class*="_stop_"]').last()
+  await page.getByRole('button', { name: '暫停' }).click()
+  const before = await stop.evaluate(el => el.getBoundingClientRect().toJSON())
+  await page.waitForTimeout(500)
+  const after = await stop.evaluate(el => el.getBoundingClientRect().toJSON())
+
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(3)
+})
+
 test('a photo that finishes loading after the lightbox closes is released', async ({ page }) => {
   await fakeImagery(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
