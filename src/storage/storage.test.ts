@@ -649,3 +649,120 @@ test('burst photos with the same timestamp sort naturally and stay in order afte
   const copy = await storage.importTrip(await storage.exportTrip(trip.id))
   expect((await storage.listPhotos(copy.id)).map(p => p.caption)).toEqual(['0', '1', '2'])
 })
+
+describe('packing every trip into one file', () => {
+  const nameOf = (trip: { title: string }) => `${trip.title}.hiking.zip`
+
+  const makeTrip = async (title: string) => {
+    const trip = await storage.createTrip({ title, diary: `${title}的日記` })
+    await storage.saveTrack(trip.id, track)
+    await storage.addPhotos(trip.id, [jpeg(PHOTOS[0]!)])
+    return trip
+  }
+
+  const packAll = async () => {
+    const pack = await storage.packTrips(nameOf)
+    return { ...pack, file: new File([pack.blob], 'all.zip') }
+  }
+
+  const clear = async () => {
+    for (const trip of await storage.listTrips()) await storage.deleteTrip(trip.id)
+  }
+
+  const titles = async () => (await storage.listTrips()).map((t) => t.title).sort()
+
+  test('an empty phone gets every trip back from one file', async () => {
+    await makeTrip('甲')
+    await makeTrip('乙')
+    const steps: [number, number][] = []
+    const { blob, packed, failed } = await storage.packTrips(nameOf, (done, total) => steps.push([done, total]))
+    await clear()
+
+    expect({ packed, failed }).toEqual({ packed: 2, failed: [] })
+    expect(steps).toEqual([[0, 2], [1, 2], [2, 2]])
+
+    const result = await storage.importTrips([new File([blob], 'all.zip')])
+
+    expect(result).toEqual({ imported: 2, existing: 0, failed: [] })
+    expect(await titles()).toEqual(['乙', '甲'])
+
+    for (const trip of await storage.listTrips()) {
+      expect(trip).toMatchObject({ diary: `${trip.title}的日記`, hasTrack: true, photoCount: 1 })
+    }
+  })
+
+  test('each file inside is an ordinary export with its own name', async () => {
+    await makeTrip('同名')
+    await makeTrip('同名')
+    const { file } = await packAll()
+    const names = Object.keys(await readZip(file))
+
+    expect(names).toEqual(['001-同名.hiking.zip', '002-同名.hiking.zip'])
+
+    const [first] = await storage.unpackTrips(file)
+    expect(first!.name).toBe('001-同名.hiking.zip')
+    await expect(storage.importTrip(first!)).resolves.toMatchObject({ title: '同名' })
+  })
+
+  test('trips that are already here are skipped and keep their own text', async () => {
+    const kept = await makeTrip('留著')
+    const lost = await makeTrip('刪掉')
+    const { file } = await packAll()
+    await storage.updateTrip(kept.id, { diary: '後來改過' })
+    await storage.deleteTrip(lost.id)
+
+    const result = await storage.importTrips([file])
+
+    expect(result).toEqual({ imported: 1, existing: 1, failed: [] })
+    expect(await titles()).toEqual(['刪掉', '留著'])
+    expect((await storage.getTrip(kept.id))!.diary).toBe('後來改過')
+  })
+
+  test('two copies of one trip both come back', async () => {
+    const trip = await makeTrip('兩份')
+    await storage.importTrip(await storage.exportTrip(trip.id))
+    const { file } = await packAll()
+    await clear()
+
+    expect(await storage.importTrips([file])).toMatchObject({ imported: 2, existing: 0 })
+  })
+
+  test('one damaged trip does not stop the others', async () => {
+    const trip = await makeTrip('好的')
+    const good = new Uint8Array(await (await storage.exportTrip(trip.id)).arrayBuffer())
+    await clear()
+    const pack = zipSync({ '001-壞的.hiking.zip': strToU8('broken'), '002-好的.hiking.zip': good }, { level: 0 })
+
+    const result = await storage.importTrips([new File([pack], 'all.zip')])
+
+    expect(result).toEqual({ imported: 1, existing: 0, failed: [{ name: '001-壞的.hiking.zip', reason: '這個檔案不是登山回憶的匯出檔' }] })
+  })
+
+  test('a trip that cannot be packed is named and the rest is packed', async () => {
+    await makeTrip('完整')
+    const broken = await makeTrip('缺照片')
+    const [photo] = await storage.listPhotos(broken.id)
+    const raw = await openDB('hiking-memories')
+    await raw.delete('blobs', [photo!.id, 'full'])
+    raw.close()
+
+    const { packed, failed } = await storage.packTrips(nameOf)
+
+    expect(packed).toBe(1)
+    expect(failed).toEqual([{ name: '缺照片', reason: expect.stringContaining('缺少照片') }])
+  })
+
+  test('a single export stays as it is, and other files are refused', async () => {
+    const trip = await makeTrip('單篇')
+    const single = new File([await storage.exportTrip(trip.id)], 'a.hiking.zip')
+
+    expect(await storage.unpackTrips(single)).toEqual([single])
+    await expect(storage.unpackTrips(new File(['hello'], 'a.txt'))).rejects.toThrow('這個檔案不是登山回憶的匯出檔')
+  })
+
+  test('a pack that was zipped again says what to do', async () => {
+    const pack = zipSync({ '全部/001-甲.hiking.zip': strToU8('x'.repeat(1000)) }, { level: 9 })
+
+    await expect(storage.unpackTrips(new File([pack], 'all.zip'))).rejects.toThrow('重新壓縮')
+  })
+})

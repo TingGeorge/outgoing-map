@@ -32,6 +32,15 @@ export function fileDate(ms: number): string {
   return [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-')
 }
 
+export function exportFileName(title: string, at: number): string {
+  const start = Array.from(title).slice(0, 80).join('')
+  return `${start}-${fileDate(at)}.hiking.zip`.replace(/[/\\:*?"<>|]/g, '-')
+}
+
+export function sizeLabel(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
 export function formatDate(ms: number, withYear = false): string {
   const { year, month, day, weekday } = calendarDate(ms)
   return `${withYear ? year + ' 年 ' : ''}${month} 月 ${day} 日　${weekday}`

@@ -120,6 +120,73 @@ test('imports an exported trip and lands on it; a wrong file shows the error', a
   await expect(page).toHaveURL(/#\/trip\/.+/)
 })
 
+test('packs every trip into one file and brings them all back from it', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined }))
+  await openSettings(page)
+  const single = Buffer.from(await makeExport(page), 'base64')
+  await page.evaluate(async (path) => (await import(path)).createTrip({ title: '只有文字', diary: '日記' }), STORAGE)
+  await page.reload()
+
+  await page.getByRole('button', { name: '打包全部回憶' }).click()
+  const packed = page.getByRole('dialog', { name: '打包全部回憶' })
+  await expect(packed).toContainText('2 篇回憶打包好了')
+
+  const downloading = page.waitForEvent('download')
+  await packed.getByRole('button', { name: '儲存打包檔' }).click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toMatch(/^登山回憶-全部-\d{4}-\d\d-\d\d\.zip$/)
+  await expect(packed).toBeHidden()
+
+  await page.evaluate(async (path) => {
+    const storage = await import(path)
+    for (const trip of await storage.listTrips()) await storage.deleteTrip(trip.id)
+  }, STORAGE)
+  await page.reload()
+  const count = page.getByText('回憶數量').locator('xpath=following-sibling::dd')
+  await expect(count).toHaveText('0 篇')
+  await expect(page.getByRole('button', { name: '打包全部回憶' })).toBeDisabled()
+
+  const input = page.locator('input[type=file]')
+  await input.setInputFiles(await download.path())
+  const done = page.getByRole('dialog', { name: '匯入完成' })
+  await expect(done).toContainText('匯入了 2 篇回憶。')
+  await done.getByRole('button', { name: '好' }).click()
+  await expect(count).toHaveText('2 篇')
+  await expect(page).toHaveURL(/#\/settings$/)
+
+  await input.setInputFiles([
+    { name: 'a.hiking.zip', mimeType: 'application/zip', buffer: single },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
+  ])
+  await expect(done).toContainText('這次沒有匯入新的回憶。')
+  await expect(done).toContainText('1 篇已經在這台裝置裡，沒有重複匯入。')
+  await expect(done).toContainText('notes.txt：這個檔案不是登山回憶的匯出檔')
+})
+
+test('a pack too large for the iPhone share menu is downloaded, with the steps to save it', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', { value: () => Promise.reject(new Error('must not be called')) })
+    Object.defineProperty(File.prototype, 'size', { get: () => 91 * 1024 * 1024 })
+  })
+  await openSettings(page)
+  await page.evaluate(async (path) => (await import(path)).createTrip({ title: '很多照片' }), STORAGE)
+  await page.reload()
+
+  await page.getByRole('button', { name: '打包全部回憶' }).click()
+  const packed = page.getByRole('dialog', { name: '打包全部回憶' })
+  await expect(packed).toContainText('在那一頁按「打開方式⋯」')
+
+  const downloading = page.waitForEvent('download')
+  await packed.getByRole('button', { name: '儲存打包檔' }).click()
+  await downloading
+
+  // Nothing is saved yet at this point, so the pack stays at hand and no message claims it is.
+  await expect(packed).toBeVisible()
+  await expect(page.getByText('已下載')).toHaveCount(0)
+})
+
 test('shows trip count, storage use and persistence', async ({ page }) => {
   await openSettings(page)
   await makeExport(page)

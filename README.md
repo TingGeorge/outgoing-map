@@ -38,7 +38,7 @@
 
 ## 隱私
 
-回憶、照片和鑰匙都只存在你這台裝置的瀏覽器裡，不會上傳到任何伺服器。地圖鑰匙只在載入地圖時由裝置直接交給 Thunderforest。要備份或換手機，在每篇回憶的選單裡匯出，再到設定匯入。
+回憶、照片和鑰匙都只存在你這台裝置的瀏覽器裡，不會上傳到任何伺服器。地圖鑰匙只在載入地圖時由裝置直接交給 Thunderforest。要備份或換手機，到設定按「打包全部回憶」，存成一個 zip，在新手機的設定選同一個檔案，就會一次匯入。只想備份一篇時，在那篇回憶的選單裡匯出，一樣到設定匯入。地圖鑰匙不會放進打包檔，新手機要再輸入一次。
 
 ## 開發
 
@@ -92,6 +92,7 @@
 - storage：丟出的錯誤都是 `Error`，`message` 是可以直接顯示的中文（找不到這篇回憶、找不到這張照片、裝置的儲存空間不足…、無法存取裝置上的資料…、登山回憶已在另一個分頁更新…）。`deleteTrip` / `deletePhoto` 對不存在的 id 不會出錯。
 - storage：`getPhotoUrl` 每次回傳新的 object URL，用完要 `URL.revokeObjectURL`（例如在 effect 的 cleanup）。`Photo.width`/`height` 是轉正後、長邊最多 4096、約 1280 萬像素的尺寸。縮圖長邊最多 960。方向正常、尺寸在上限內且不超過 16 MiB 的 JPEG 直接保留原始檔案（含 EXIF），其他照片轉成品質參數 0.94 的 JPEG。備份還原只產生新縮圖，不重新壓縮大圖。
 - storage：`exportTrip` 回傳 zip `Blob`，建議檔名 `${title}-${yyyy-mm-dd}.hiking.zip`（日期用 `startAt`，沒有就 `createdAt`；`/\:*?"<>|` 換成 `-`）。`importTrip` 一律給新的 id，匯入兩次會得到兩趟獨立的行程；檔案不對時丟出的 `message` 可直接顯示。
+- storage：`packTrips` 把每篇的匯出檔原樣（不再壓縮）放進一個 zip，檔名前面加編號，解開後每個檔案都能單獨匯入。放不進去的那篇列在 `failed`，其他篇照樣打包；整個檔案上限 4 GB。`importTrips` 收打包檔、單篇匯出檔或兩者混選，建立時間（`createdAt`）和裝置上既有的回憶相同就跳過，不覆蓋；一篇壞掉不影響其他篇。`unpackTrips` 用 `Blob.slice` 切出每一篇，不把整個打包檔讀進記憶體。
 - storage 需要安全環境（https 或 localhost）。
 - core：`parseGpx` 失敗時丟出的 `message` 可直接顯示（這個檔案不是有效的 GPX、GPX 裡沒有任何定位點；KML、KMZ、TCX、FIT 檔是「這是 KML 檔，請從登山 App 匯出 GPX 檔」之類）。`parseGpx` 保留檔案裡的順序；`buildRoute` 在每個點都有時間且順序亂掉時依時間（穩定）重排，只有部分點有時間時維持檔案順序、把倒退的時間設成 null。
 - core：GPX 的時間不可信：有照片有拍攝時間，但沒有任何一張落在軌跡時間前後 30 分鐘內（例如網路下載或用 gpx.studio 畫的路線，時間是假的），`buildRoute` 就把軌跡的時間全部當成沒有，和沒有 `<time>` 的 GPX 走同一條路（`core.trackTimeTrusted` 是唯一的判斷）。所以日期、開始與結束時間都來自照片，沒有時長、景點經過時間與立體播放飛行中的時間。

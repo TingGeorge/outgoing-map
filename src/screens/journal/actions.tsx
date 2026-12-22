@@ -3,18 +3,17 @@ import { parseGpx } from '../../core'
 import { goBack } from '../../router'
 import { PHOTO_FAILURE, addPhotos, getTrip, deleteTrip, exportTrip, saveTrack } from '../../storage'
 import type { PhotoImportFailure, TrackPoint, Trip } from '../../types'
-import { Button, ConfirmDialog, Dialog, DownloadIcon, ProgressBar, ShareIcon, Spinner, toast } from '../../ui'
+import {
+  Button, ConfirmDialog, Dialog, DownloadIcon, ProgressBar, ShareIcon, Spinner, exportFileName, saveFile, saveHint, sizeLabel,
+  toast,
+} from '../../ui'
 import { afterOverlays, useBackToClose } from './overlays'
-import { exportFileName, short } from './text'
+import { short } from './text'
 import s from './journal.module.css'
 
 type Adding = { phase: 'working'; done: number; total: number } | { phase: 'done'; added: number; duplicates: number; failed: PhotoImportFailure[] }
 
 type Exporting = { phase: 'working' } | { phase: 'ready'; file: File } | { phase: 'error'; message: string }
-
-function sizeLabel(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
 
 export function useTripActions(trip: Trip, reload: () => Promise<void>) {
   const photoInput = useRef<HTMLInputElement>(null)
@@ -91,36 +90,13 @@ export function useTripActions(trip: Trip, reload: () => Promise<void>) {
   }
 
   const deliver = async (file: File) => {
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        // No title: the iPhone would save it next to the export as a second file, text.txt.
-        await navigator.share({ files: [file] })
-        setExporting(null)
-        toast('已交給分享選單，存到「檔案」就有備份了', { tone: 'success' })
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') toast('沒有分享，匯出檔還沒存下來')
-        else download(file)
-      }
-
-      return
-    }
-
-    download(file)
-  }
-
-  const download = (file: File) => {
-    const url = URL.createObjectURL(file)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = file.name
-    a.rel = 'noopener'
-    document.body.append(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    const outcome = await saveFile(file)
+    if (outcome === 'cancelled') return toast('沒有分享，匯出檔還沒存下來')
+    if (outcome === 'opened') return
 
     setExporting(null)
-    toast(`已下載 ${file.name}`, { tone: 'success' })
+    if (outcome === 'shared') toast('已交給分享選單，存到「檔案」就有備份了', { tone: 'success' })
+    else toast(`已下載 ${file.name}`, { tone: 'success' })
   }
 
   const removeTrip = async () => {
@@ -215,6 +191,7 @@ export function useTripActions(trip: Trip, reload: () => Promise<void>) {
         {exporting?.phase === 'ready' && (
           <>
             檔案準備好了：{exporting.file.name}（{sizeLabel(exporting.file.size)}）。存在手機的「檔案」或雲端硬碟，換手機時可以再匯入。
+            {saveHint(exporting.file)}
           </>
         )}
         {exporting?.phase === 'error' && exporting.message}

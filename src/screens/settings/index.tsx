@@ -4,7 +4,7 @@ import {
   applyUpdate, checkForUpdate, isStandalone, requestPersistentStorage, useUpdateReady, type UpdateCheck,
 } from '../../pwa'
 import { goBack, href, navigate } from '../../router'
-import { TRIPS_CHANGED, importTrip, listTrips } from '../../storage'
+import { TRIPS_CHANGED, importTrip, importTrips, listTrips, unpackTrips, type ImportResult } from '../../storage'
 import type { KeyCheck } from '../../types'
 import {
   AlertIcon,
@@ -19,6 +19,7 @@ import {
   IconButton,
   LockIcon,
   Notice,
+  ProgressBar,
   Screen,
   SectionTitle,
   ShareIcon,
@@ -29,6 +30,7 @@ import {
   formatTime,
   toast,
 } from '../../ui'
+import { ImportResultDialog, PackCard } from './pack'
 import s from './settings.module.css'
 
 declare const __BUILT_AT__: string
@@ -295,6 +297,8 @@ function DataSection() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [asked, setAsked] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
   const shown = useRef(false)
@@ -306,13 +310,14 @@ function DataSection() {
     }
   }, [])
 
+  // Counts again after an import of several trips, which stays on this screen.
   useEffect(() => {
     listTrips()
       .then((trips) => setCount(trips.length))
       .catch(() => {})
     navigator.storage?.estimate?.().then((e) => setUsage(e.usage ?? null)).catch(() => {})
     navigator.storage?.persisted?.().then(setPersisted).catch(() => {})
-  }, [])
+  }, [result])
 
   const protect = async () => {
     setPersisted(await requestPersistentStorage())
@@ -320,14 +325,17 @@ function DataSection() {
   }
 
   const run = async (files: File[]) => {
-    const file = files[0]
-    if (!file || busy.current) return
+    if (busy.current) return
 
     busy.current = true
     setImporting(true)
     setError(null)
 
     try {
+      const file = files[0]!
+      const isSingleTrip = files.length === 1 && (await unpackTrips(file))[0] === file
+      if (!isSingleTrip) return await restore(files)
+
       const trip = await importTrip(file)
 
       // The user may have moved on during a long import. Say it is done without taking over their screen.
@@ -346,7 +354,17 @@ function DataSection() {
     } finally {
       busy.current = false
       setImporting(false)
+      setProgress(null)
     }
+  }
+
+  const restore = async (files: File[]) => {
+    const summary = await importTrips(files, (done, total) => setProgress({ done, total }))
+    if (summary.imported > 0) dispatchEvent(new Event(TRIPS_CHANGED))
+
+    if (shown.current) setResult(summary)
+    else if (summary.failed.length > 0) toast(`匯入了 ${summary.imported} 篇，${summary.failed.length} 篇沒有匯入`, { tone: 'error' })
+    else toast(`匯入了 ${summary.imported} 篇回憶`, { tone: 'success' })
   }
 
   return (
@@ -356,7 +374,7 @@ function DataSection() {
       <Card radius="md">
         <div className={s.body}>
           <p className={s.text}>
-            回憶和照片只存在這台裝置的瀏覽器裡，不會上傳。換手機或清除瀏覽器資料前，請先到每篇回憶的選單匯出備份。
+            回憶和照片只存在這台裝置的瀏覽器裡，不會上傳。換手機或刪掉主畫面圖示前，請先打包備份。
           </p>
 
           <dl className={s.facts}>
@@ -397,26 +415,32 @@ function DataSection() {
         </div>
       </Card>
 
+      <PackCard empty={count === 0} />
+
       <Card radius="md">
         <div className={s.body}>
           <p className={s.text}>
-            把從登山回憶匯出的檔案（.hiking.zip）選進來，就能還原那篇回憶，包含照片和路線。
+            選打包檔會一次還原全部回憶，選單篇的匯出檔（.hiking.zip）就只還原那一篇。
           </p>
 
           <div className={s.actions}>
-            <FilePicker variant="dark" icon={<UploadIcon size={20} />} disabled={importing} onFiles={run}>
+            <FilePicker variant="dark" icon={<UploadIcon size={20} />} multiple disabled={importing} onFiles={run}>
               匯入回憶
             </FilePicker>
           </div>
 
           <div className={s.status} role="status" aria-live="polite">
-            {importing && (
+            {importing && !progress && (
               <span className={s.status}>
                 <Spinner label="正在匯入回憶" />
                 <span aria-hidden="true">正在匯入，照片多的話要等一下…</span>
               </span>
             )}
           </div>
+
+          {progress && (
+            <ProgressBar value={progress.done} max={progress.total} label={`正在匯入，已完成 ${progress.done} / ${progress.total} 篇`} />
+          )}
 
           {error && (
             <Notice tone="error" title="這個檔案沒辦法匯入">
@@ -425,6 +449,8 @@ function DataSection() {
           )}
         </div>
       </Card>
+
+      <ImportResultDialog result={result} onClose={() => setResult(null)} />
     </section>
   )
 }
