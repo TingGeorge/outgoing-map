@@ -135,6 +135,17 @@ test('a quick double click on close returns to the journal, not home', async ({ 
   await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
 })
 
+test('leaving works while the terrain is still loading', async ({ page }) => {
+  await page.route(/wmts\.nlsc\.gov\.tw|elevation-tiles-prod/, () => {})
+  const { id } = await seed(page)
+  await page.goto(`./#/trip/${id}`)
+  await page.goto(`./#/trip/${id}/fly`)
+  await expect(page.getByText('正在載入地形與空拍影像…')).toBeVisible()
+
+  await page.getByRole('button', { name: '關閉播放' }).click({ timeout: 5_000 })
+  await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
+})
+
 test('pausing during the opening move holds the camera still', async ({ page }) => {
   await fakeImagery(page)
   const { id } = await seed(page)
@@ -627,6 +638,12 @@ test('export as video records the whole flight and offers the file', async ({ pa
   expect(await recording.evaluate(r => Math.max(...r.photoWidths))).toBeGreaterThan(0.75)
   expect(await recording.evaluate(r => [...r.firstOpacity])).toEqual([['07:20', 1], ['08:50', 1], ['09:26', 1], ['10:15', 1]])
   expect(await recording.evaluate(r => [...r.labels])).toEqual(expect.arrayContaining(['依拍攝時間推估位置']))
+
+  await page.keyboard.press('Escape')
+  const discard = page.getByRole('dialog', { name: '不保留這段影片？' })
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: '回去' }).click()
+  await expect(done).toBeVisible()
 
   const download = page.waitForEvent('download')
   await done.getByRole('button', { name: /^下載/ }).last().click()

@@ -21,6 +21,19 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
+// The browser offers installation once, often while the key tutorial is still open. Keep the offer for the home screen.
+let installPrompt: InstallPromptEvent | null = null
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault()
+    installPrompt = event as InstallPromptEvent
+  })
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null
+  })
+}
+
 const WARM_DELAY_MS = 3000
 const FONT_URL = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//
 
@@ -136,13 +149,11 @@ function ShareIcon() {
 
 export function InstallHint() {
   const [dismissed, setDismissed] = useState(wasDismissed)
-  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null)
+  const [prompt, setPrompt] = useState(installPrompt)
 
   useEffect(() => {
-    const onPrompt = (event: Event) => {
-      event.preventDefault()
-      setPrompt(event as InstallPromptEvent)
-    }
+    // The listener above runs first and keeps the event.
+    const onPrompt = () => setPrompt(installPrompt)
 
     window.addEventListener('beforeinstallprompt', onPrompt)
 
@@ -165,6 +176,7 @@ export function InstallHint() {
 
   const install = async () => {
     await prompt?.prompt()
+    installPrompt = null
     dismiss()
   }
 
@@ -184,7 +196,7 @@ export function InstallHint() {
 
         {ios ? (
           <p className={s.text}>
-            點下方工具列的 <ShareIcon /> 分享，再選「加入主畫面」。
+            點 <ShareIcon /> 分享，再選「加入主畫面」。看不到分享時，先點「⋯」；看不到「加入主畫面」時，往下捲或點「更多」。
           </p>
         ) : dock ? (
           <p className={s.text}>在 Safari 上方的選單列選「檔案」，再選「加入 Dock」。</p>
