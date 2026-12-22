@@ -6,6 +6,7 @@ import { getPhotoUrl } from '../../storage'
 import {
   Button,
   CloseIcon,
+  ConfirmDialog,
   Dialog,
   DownloadIcon,
   IconButton,
@@ -204,6 +205,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const [enlarged, setEnlarged] = useState(false)
   const [speed, setSpeed] = useState<Speed>(1)
   const [video, setVideo] = useState<Video>(null)
+  const [discarding, setDiscarding] = useState(false)
 
   const mapRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -213,7 +215,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const eleRef = useRef<HTMLSpanElement>(null)
   const sliderRef = useRef<HTMLDivElement>(null)
   const clipRef = useRef<SVGRectElement>(null)
-  const knobRef = useRef<SVGCircleElement>(null)
+  const knobRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   const leaderRef = useRef<SVGPathElement>(null)
   const engine = useRef<Flight | null>(null)
@@ -314,8 +316,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         } else if (x !== last.x) {
           last.x = x
           clipRef.current?.setAttribute('width', String(x))
-          knobRef.current?.setAttribute('cx', String(x))
-          knobRef.current?.setAttribute('cy', String(shape.ys[Math.round(x)]!.toFixed(1)))
+          knobRef.current?.style.setProperty('--x', String(x / W))
+          knobRef.current?.style.setProperty('--y', String(shape.ys[Math.round(x)]! / H))
         }
 
         const percent = Math.round(info.fraction * 100)
@@ -431,12 +433,13 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
     }
   }, [recordingNow])
 
-  // Back closes what is on top first: the enlarged photo, then the recording.
-  const backLayer = enlarged || recordingNow
+  // Back closes what is on top first: the enlarged photo, the recording, then the finished video.
+  const backLayer = enlarged || recordingNow || video?.phase === 'done'
   const onBack = useRef(() => {})
   onBack.current = () => {
     if (enlarged) setEnlarged(false)
-    else stopVideo('已取消錄影。')
+    else if (recordingNow) stopVideo('已取消錄影。')
+    else setDiscarding(!discarding)
   }
 
   useLayoutEffect(() => {
@@ -687,8 +690,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
                 <path d={shape.area} className={s.areaDone} />
                 <path d={shape.line} className={s.lineDone} vectorEffect="non-scaling-stroke" />
               </g>
-              <circle ref={knobRef} cx="0" cy={shape.ys[0]} r="6" className={s.knob} vectorEffect="non-scaling-stroke" />
             </svg>
+            <span ref={knobRef} className={s.knob} style={{ '--x': 0, '--y': shape.ys[0]! / H } as CSSProperties} aria-hidden="true" />
           </div>
 
           <div className={s.controls}>
@@ -786,11 +789,11 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
       {video?.phase === 'done' && (
         <Dialog
           open
-          onClose={() => setVideo(null)}
+          onClose={() => setDiscarding(true)}
           title="影片做好了"
           actions={
             <>
-              <Button variant="ghost" onClick={() => setVideo(null)}>
+              <Button variant="ghost" onClick={() => setDiscarding(true)}>
                 關閉
               </Button>
               {video.share && (
@@ -814,6 +817,20 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
           </p>
         </Dialog>
       )}
+
+      <ConfirmDialog
+        open={discarding}
+        danger
+        title="不保留這段影片？"
+        message="影片還沒有存下來，關閉後要重新錄一次。"
+        confirmLabel="不保留"
+        cancelLabel="回去"
+        onConfirm={() => {
+          setDiscarding(false)
+          setVideo(null)
+        }}
+        onCancel={() => setDiscarding(false)}
+      />
 
       {phase === 'loading' && (
         <div className={s.veil}>
