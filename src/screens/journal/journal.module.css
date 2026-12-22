@@ -693,18 +693,13 @@ body:has(.heroExpanded) {
   outline: none;
 }
 
-.diaryText:focus-visible {
-  outline: 2px dashed var(--color-leaf);
-  outline-offset: 6px;
-  border-radius: var(--radius-sm);
-}
-
 .diaryText::placeholder {
   color: var(--color-ink-muted);
 }
 
 .diary:focus-within {
-  box-shadow: 0 0 0 3px var(--color-leaf), 0 8px 20px rgba(29, 31, 33, 0.1);
+  outline: 2px solid var(--color-ink-muted);
+  outline-offset: -2px;
 }
 
 .bone {
@@ -941,10 +936,9 @@ body:has(.viewer textarea:focus) :is(.hero, .sheet) {
   outline: none;
 }
 
-.captionField textarea:focus-visible {
-  border-color: var(--color-leaf);
-  outline: 3px solid var(--color-accent);
-  outline-offset: 2px;
+.captionField textarea:focus {
+  outline: 2px solid var(--color-ink-muted);
+  outline-offset: -2px;
 }
 
 .viewerActions {

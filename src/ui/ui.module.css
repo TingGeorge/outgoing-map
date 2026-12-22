@@ -384,15 +384,12 @@
   color: var(--color-ink);
   line-height: 1.5;
   box-shadow: var(--shadow-soft);
-  transition: border-color var(--press-duration);
 }
 
+/* One line over the border, so the field never shows two frames. */
 .input:focus {
-  border-color: var(--color-leaf);
-}
-
-.input:focus-visible {
-  outline-color: var(--color-leaf);
+  outline: 2px solid var(--color-ink-muted);
+  outline-offset: -2px;
 }
 
 .input[aria-invalid='true'] {
