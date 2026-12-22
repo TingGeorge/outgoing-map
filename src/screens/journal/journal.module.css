@@ -212,7 +212,7 @@ body:has(.heroExpanded) {
   outline: none;
 }
 
-.photoPin:focus-visible .photoRing {
+:root:not([data-tapping]) .photoPin:focus-visible .photoRing {
   outline: 3px solid var(--color-accent);
   outline-offset: 1px;
   box-shadow: 0 0 0 5px var(--color-white);

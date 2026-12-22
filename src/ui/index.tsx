@@ -312,9 +312,14 @@ interface ModalProps {
 
 let keyboardUser = false
 
+function setKeyboardUser(value: boolean) {
+  keyboardUser = value
+  document.documentElement.toggleAttribute('data-tapping', !value)
+}
+
 if (typeof window !== 'undefined') {
-  addEventListener('keydown', () => (keyboardUser = true), true)
-  addEventListener('pointerdown', () => (keyboardUser = false), true)
+  addEventListener('keydown', () => setKeyboardUser(true), true)
+  addEventListener('pointerdown', () => setKeyboardUser(false), true)
 }
 
 function Modal({ open, onClose, kind, labelledBy, label, children }: ModalProps) {
