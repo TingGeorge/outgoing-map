@@ -93,7 +93,8 @@ export function useTripActions(trip: Trip, reload: () => Promise<void>) {
   const deliver = async (file: File) => {
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: short(trip.title, 80) })
+        // No title: the iPhone would save it next to the export as a second file, text.txt.
+        await navigator.share({ files: [file] })
         setExporting(null)
         toast('已交給分享選單，存到「檔案」就有備份了', { tone: 'success' })
       } catch (e) {
