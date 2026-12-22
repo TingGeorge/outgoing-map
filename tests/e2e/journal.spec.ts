@@ -991,6 +991,20 @@ test.describe('multi-day trips', () => {
     await shot(page, 'two-days', true)
   })
 
+  test('a photo from a camera with a reset clock keeps its date but does not stretch the trip', async ({ page }) => {
+    const id = await seed(page, { photos: PHOTOS.slice(0, 3) })
+    await page.evaluate(async ({ id, STORAGE }) => {
+      const bytes = new Uint8Array(await (await fetch('/tests/fixtures/hehuan-1015-nogps.jpg')).arrayBuffer())
+      const text = Array.from(bytes, (b) => String.fromCharCode(b)).join('').replaceAll('2026:11:07', '2009:01:01')
+      const file = new File([Uint8Array.from(text, (c) => c.charCodeAt(0))], 'reset.jpg', { type: 'image/jpeg' })
+      await (await import(STORAGE)).addPhotos(id, [file])
+    }, { id, STORAGE })
+    await openTrip(page, id)
+
+    await expect(page.locator('#journal-day')).toHaveText('這一天')
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['第 1 天11 月 7 日　週六', '缺少時間或位置的照片', '2009 年 1 月 1 日　週四'])
+  })
+
   test('a three-day trip across a month end', async ({ page }) => {
     const id = await seed(page, { title: '合歡北峰三天', photos: [], gpxXml: multiDayGpx('2026-11-29T00:00:00Z', '2026-12-01T08:00:00Z') })
     await openTrip(page, id)
@@ -1352,8 +1366,8 @@ test('distant photos leave the route readable, can be shown, and keep their own 
       <trkpt lat="23.505" lon="121"><time>2026-11-07T00:30:00Z</time></trkpt>
     </trkseg>
     <trkseg>
-      <trkpt lat="23.505" lon="121"><time>2026-11-07T01:15:00Z</time></trkpt>
-      <trkpt lat="23.51" lon="121"><time>2026-11-07T01:30:00Z</time></trkpt>
+      <trkpt lat="23.505" lon="121"><ele>3000</ele><time>2026-11-07T01:15:00Z</time></trkpt>
+      <trkpt lat="23.51" lon="121"><ele>3000</ele><time>2026-11-07T01:30:00Z</time></trkpt>
     </trkseg>
   </trk></gpx>`
   const id = await seed(page, { gpxXml })
@@ -1372,6 +1386,12 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await photoButtons(page).nth(1).click()
   await expect(viewer(page).getByText('位置來自照片 GPS')).toBeVisible()
   await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()
+
+  // 09:26 sits on the track by its time, so the panel must not claim the far GPS.
+  await viewer(page).getByRole('button', { name: '下一張' }).click()
+  await expect(viewer(page).getByText(/依拍攝時間推估位置/)).toBeVisible()
+  await expect(viewer(page).getByText('位置來自照片 GPS')).toHaveCount(0)
+  await expect(viewer(page).getByText('軌跡海拔 3000 公尺')).toBeVisible()
 })
 
 async function seedPortraitTrips(page: Page) {
@@ -1433,6 +1453,72 @@ test('a tall portrait fits above the photo details after rotating the phone', as
 
   await dialog.getByLabel('照片說明').fill('山頂的風景')
   await expect(dialog.getByLabel('照片說明')).toHaveValue('山頂的風景')
+})
+
+test.describe('deleting from the photo viewer', () => {
+  test.beforeEach(async ({ page }) => {
+    await useFakeKey(page)
+  })
+
+  const pageScrolls = (page: Page) => page.evaluate(() => getComputedStyle(document.body).overflowY !== 'hidden')
+
+  test('the page scrolls again after the only photo is deleted', async ({ page }) => {
+    const id = await seed(page, { photos: PHOTOS.slice(0, 1) })
+    await openTrip(page, id)
+
+    await photoButtons(page).first().click()
+    expect(await pageScrolls(page)).toBe(false)
+    await viewer(page).getByRole('button', { name: '刪除照片' }).click()
+    await page.getByRole('button', { name: '刪除', exact: true }).click()
+
+    await expect(page.getByRole('dialog', { name: '照片', exact: true })).toBeHidden()
+    await expect(photoButtons(page)).toHaveCount(0)
+    expect(await pageScrolls(page)).toBe(true)
+  })
+
+  test('Back while a photo is being deleted leaves the viewer closed', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
+    await photoButtons(page).first().click()
+    await viewer(page).getByRole('button', { name: '刪除照片' }).click()
+    // Hold the delete open long enough for Back to land in the middle of it.
+    await page.evaluate(() => {
+      const remove = IDBObjectStore.prototype.delete
+      IDBObjectStore.prototype.delete = function (...args) {
+        const until = performance.now() + 300
+        const wait = () => {
+          if (performance.now() < until) this.count().onsuccess = wait
+        }
+        wait()
+        return remove.apply(this, args)
+      }
+    })
+    await page.getByRole('button', { name: '刪除', exact: true }).click()
+    await expect.poll(() => overlayLevel(page)).toBe(1)
+    await page.goBack()
+
+    await expect(photoButtons(page)).toHaveCount(3)
+    await page.waitForTimeout(300)
+    await expect(page.getByRole('dialog', { name: '照片', exact: true })).toBeHidden()
+    expect(await pageScrolls(page)).toBe(true)
+  })
+
+  test('arrow keys keep working after the focused button disappears or turns disabled', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
+    await photoButtons(page).nth(2).click()
+    await viewer(page).getByRole('button', { name: '下一張' }).click()
+    await expect(viewer(page).getByText('第 4 張，共 4 張')).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(viewer(page).getByText('第 3 張，共 4 張')).toBeVisible()
+
+    await viewer(page).getByRole('button', { name: '設為封面' }).click()
+    await expect(viewer(page).getByRole('button', { name: '這是封面' })).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await expect(viewer(page).getByText('第 4 張，共 4 張')).toBeVisible()
+  })
 })
 
 test.describe('the journal map keeps up', () => {

@@ -69,11 +69,24 @@ export function navigate(route: Exclude<AppRoute, { name: 'not-found' }>, option
   }
 }
 
-export function goBack(fallback: Exclude<AppRoute, { name: 'not-found' }>): void {
-  if (guard) return guard.release(() => goBack(fallback))
+// A second tap can land before the browser has moved. Without this it would skip a screen.
+let goingBack = false
 
-  if (depth > 0) history.back()
-  else navigate(fallback, { replace: true })
+export function goBack(fallback: Exclude<AppRoute, { name: 'not-found' }>): void {
+  if (goingBack) return
+
+  if (guard) {
+    goingBack = true
+    return guard.release(() => {
+      goingBack = false
+      goBack(fallback)
+    })
+  }
+
+  if (depth > 0) {
+    goingBack = true
+    history.back()
+  } else navigate(fallback, { replace: true })
 }
 
 interface Guard {
@@ -89,6 +102,8 @@ let ownPops: (() => void)[] = []
 const onGuardEntry = () => history.state?.leaveGuard === true
 
 addEventListener('popstate', () => {
+  goingBack = false
+
   const own = ownPops.shift()
   if (own) return own()
 

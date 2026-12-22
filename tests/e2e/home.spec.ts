@@ -234,6 +234,23 @@ test('search filters titles, clears empty results and does not discard trips', a
   await expect(names).toHaveText(original.reverse())
 })
 
+test('coming back from a trip keeps the search, the order and the scroll position', async ({ page }) => {
+  await seed(page, Array.from({ length: 24 }, (_, i) => `第${i + 1}座山`))
+  await page.getByRole('searchbox', { name: '搜尋行程' }).fill('座山')
+  await page.getByLabel('行程排序').selectOption('oldest')
+  await page.evaluate(() => window.scrollTo(0, 1500))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1500)
+
+  await page.getByRole('link', { name: /第9座山/ }).evaluate((link: HTMLAnchorElement) => link.click())
+  await expect(page).toHaveURL(/#\/trip\//)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  await page.getByRole('button', { name: '回首頁' }).click()
+
+  await expect(page.getByRole('searchbox', { name: '搜尋行程' })).toHaveValue('座山')
+  await expect(page.getByLabel('行程排序')).toHaveValue('oldest')
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1500)
+})
+
 test('a Home Screen iPhone keeps a solid header across the top and controls below the safe area', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'standalone', { value: true })

@@ -13,6 +13,9 @@ interface Props {
   onOpen: (photoId: string) => void
 }
 
+// A camera with a reset clock can be years off. Such photos keep their date but do not stretch the trip.
+const DAYS_AROUND_ROUTE = 2
+
 function trailing(item: TimelineItem) {
   return item.kind === 'photo' && (item.time === null || item.routeDistanceM === null)
 }
@@ -22,10 +25,17 @@ export const Timeline = memo(function Timeline({ items, notes, loop, onOpen }: P
   const main = cut < 0 ? items : items.slice(0, cut)
   const rest = cut < 0 ? [] : items.slice(cut)
 
-  const timed = items.flatMap((item) => (item.time === null ? [] : [dayNumber(item.time)]))
-  const firstDay = Math.min(...timed)
-  const dayCount = timed.length ? Math.max(...timed) - firstDay + 1 : 1
+  const daysOf = (list: TimelineItem[]) => list.flatMap((item) => (item.time === null ? [] : [dayNumber(item.time)]))
+  const timed = daysOf(items)
+  const recorded = daysOf(items.filter((item) => item.kind === 'start' || item.kind === 'end'))
+  const belongs = (day: number) =>
+    !recorded.length || (day >= Math.min(...recorded) - DAYS_AROUND_ROUTE && day <= Math.max(...recorded) + DAYS_AROUND_ROUTE)
+
+  const tripDays = timed.filter(belongs)
+  const firstDay = Math.min(...tripDays)
+  const dayCount = tripDays.length ? Math.max(...tripDays) - firstDay + 1 : 1
   const multiDay = dayCount > 1
+  const showDays = multiDay || tripDays.length < timed.length
 
   const row = (item: TimelineItem) => (
     <Row
@@ -39,7 +49,7 @@ export const Timeline = memo(function Timeline({ items, notes, loop, onOpen }: P
 
   let day: number | null = null
   const withDays = (item: TimelineItem) => {
-    if (!multiDay || item.time === null) return [row(item)]
+    if (!showDays || item.time === null) return [row(item)]
     const next = dayNumber(item.time)
     // Keep departure first without starting on “day 2” when a shot predates the first track day.
     if (item.kind === 'start' && next > firstDay) return [row(item)]
@@ -51,7 +61,7 @@ export const Timeline = memo(function Timeline({ items, notes, loop, onOpen }: P
     return [
       <li key={`day-${n}-${keyOf(item)}`} className={s.dayHead}>
         <h3>
-          第 {n} 天<span>{formatDate(item.time!)}</span>
+          {belongs(next) ? <>第 {n} 天<span>{formatDate(item.time!)}</span></> : formatDate(item.time!, true)}
         </h3>
       </li>,
       row(item),

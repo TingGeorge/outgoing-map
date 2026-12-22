@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clearKey, getKey, setKey, validateKey } from '../../key'
 import { isStandalone, requestPersistentStorage } from '../../pwa'
 import { goBack, href, navigate } from '../../router'
-import { listTrips, importTrip } from '../../storage'
+import { TRIPS_CHANGED, importTrip, listTrips } from '../../storage'
 import type { KeyCheck } from '../../types'
 import {
   AlertIcon,
@@ -291,6 +291,14 @@ function DataSection() {
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
+  const shown = useRef(false)
+
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
 
   useEffect(() => {
     listTrips()
@@ -316,10 +324,19 @@ function DataSection() {
     try {
       const trip = await importTrip(file)
 
+      // The user may have moved on during a long import. Say it is done without taking over their screen.
+      if (!shown.current) {
+        toast(`已匯入「${trip.title}」`, { tone: 'success' })
+        dispatchEvent(new Event(TRIPS_CHANGED))
+        return
+      }
+
       toast('回憶已匯入', { tone: 'success' })
       navigate({ name: 'trip', id: trip.id }, { replace: true })
     } catch (e) {
-      setError(e instanceof Error ? e.message : '匯入失敗，請再試一次')
+      const message = e instanceof Error ? e.message : '匯入失敗，請再試一次'
+      if (shown.current) setError(message)
+      else toast(message, { tone: 'error' })
     } finally {
       busy.current = false
       setImporting(false)
@@ -424,7 +441,7 @@ function InstallSection() {
                 <li>
                   <strong>iPhone（Safari）</strong>
                   <br />
-                  點下方工具列的 <span className={s.share}><ShareIcon size={20} /></span> 分享，再選「加入主畫面」。
+                  點 <span className={s.share}><ShareIcon size={20} /></span> 分享，再選「加入主畫面」。看不到分享時，先點「⋯」；看不到「加入主畫面」時，往下捲或點「更多」。
                 </li>
                 <li>
                   <strong>Android（Chrome）</strong>
@@ -435,6 +452,11 @@ function InstallSection() {
                   <strong>電腦（Chrome、Edge）</strong>
                   <br />
                   點網址列右側的安裝圖示。
+                </li>
+                <li>
+                  <strong>Mac（Safari）</strong>
+                  <br />
+                  在上方的選單列選「檔案」，再選「加入 Dock」。
                 </li>
               </ul>
             </>

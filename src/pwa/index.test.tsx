@@ -35,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  window.dispatchEvent(new Event('appinstalled'))
 })
 
 describe('requestPersistentStorage', () => {
@@ -96,6 +97,12 @@ describe('InstallHint', () => {
     await act(async () => button.click())
     expect(prompt).toHaveBeenCalled()
     expect(el.innerHTML).toBe('')
+  })
+
+  it('still offers installation when the browser asked before home was open', async () => {
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => ({})) }))
+
+    expect((await render()).el.textContent).toContain('安裝到電腦')
   })
 
   it('words the install button for a computer on desktop and for the home screen on a phone', async () => {

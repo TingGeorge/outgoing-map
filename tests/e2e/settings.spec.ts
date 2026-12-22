@@ -294,6 +294,25 @@ test('importing: choosing the same file twice at once imports one trip', async (
   expect(count).toBe(2)
 })
 
+test('an import that finishes after leaving keeps the user where they are and still shows up on home', async ({ page }) => {
+  await page.addInitScript(() => {
+    const decode = createImageBitmap
+    window.createImageBitmap = (async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      return (decode as (...a: unknown[]) => Promise<ImageBitmap>)(...args)
+    }) as typeof createImageBitmap
+  })
+  await openSettings(page)
+  const zip = Buffer.from(await makeExport(page), 'base64')
+  await page.locator('input[type=file]').setInputFiles({ name: 'a.hiking.zip', mimeType: 'application/zip', buffer: zip })
+  await expect(page.getByText('正在匯入，照片多的話要等一下…')).toBeVisible()
+
+  await page.getByRole('button', { name: '回首頁' }).click()
+  await expect(page.getByText('已匯入「合歡北峰」')).toBeVisible({ timeout: 15_000 })
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(page.getByRole('heading', { name: '合歡北峰' })).toHaveCount(2)
+})
+
 test('a disabled button is told apart by more than fading and keeps 3:1 for its label', async ({ page }) => {
   await openSettings(page)
   await page.getByRole('button', { name: '更換鑰匙' }).click()

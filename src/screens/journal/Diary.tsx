@@ -1,5 +1,5 @@
 import { useCallback, useId } from 'react'
-import { TEXT_LIMITS, updateTrip } from '../../storage'
+import { TEXT_LIMITS, getTrip, updateTrip } from '../../storage'
 import { useAutosave, type SaveStatus } from './drafts'
 import s from './journal.module.css'
 
@@ -16,7 +16,8 @@ const STATUS: Record<SaveStatus, string> = {
 export function Diary({ tripId, initial }: { tripId: string; initial: string }) {
   const id = useId()
   const save = useCallback((text: string) => updateTrip(tripId, { diary: text }), [tripId])
-  const { text, status, change, flush } = useAutosave({ trip: tripId }, initial, save, DEBOUNCE_MS)
+  const read = useCallback(async () => (await getTrip(tripId))?.diary, [tripId])
+  const { text, status, change, flush } = useAutosave({ trip: tripId }, initial, { save, read, delayMs: DEBOUNCE_MS })
 
   return (
     <section className={s.diary}>

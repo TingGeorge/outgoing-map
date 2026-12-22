@@ -1,12 +1,13 @@
 import { ArrowUpDown, MountainSnow, Play, Plus, Search, Settings } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { InstallHint, isIOS, isStandalone, requestPersistentStorage } from '../../pwa'
 import { href, navigate } from '../../router'
-import { listTrips } from '../../storage'
+import { TRIPS_CHANGED, listTrips } from '../../storage'
 import type { Trip } from '../../types'
 import {
   Button, IconButton, Notice, PhotoPreview, Screen, Spinner, formatDate, formatDateRange, formatKm, formatMetres,
 } from '../../ui'
+import { searchTrips } from './search'
 import s from './home.module.css'
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; trips: Trip[] }
@@ -74,13 +75,35 @@ function TripCover({ trip }: { trip: Trip }) {
   )
 }
 
+// Coming back from a trip puts the user where they were in the list.
+const place = { query: '', order: 'newest', scrollY: 0 }
+
 function Collection({ trips }: { trips: Trip[] }) {
-  const [query, setQuery] = useState('')
-  const [order, setOrder] = useState('newest')
-  const needle = query.trim().toLocaleLowerCase()
-  const matches = trips.filter(trip =>
-    !needle || trip.title.toLocaleLowerCase().includes(needle) || tripDate(trip).includes(needle),
-  )
+  const [query, setQuery] = useState(place.query)
+  const [filter, setFilter] = useState(place.query)
+  const [order, setOrder] = useState(place.order)
+  const input = useRef<HTMLInputElement>(null)
+  const matches = searchTrips(trips, filter)
+
+  useEffect(() => {
+    place.query = filter
+    place.order = order
+  }, [filter, order])
+
+  useLayoutEffect(() => {
+    if (place.scrollY) window.scrollTo(0, place.scrollY)
+
+    const remember = () => {
+      place.scrollY = window.scrollY
+    }
+    addEventListener('scroll', remember, { passive: true })
+    return () => removeEventListener('scroll', remember)
+  }, [])
+
+  const search = (text: string) => {
+    setQuery(text)
+    setFilter(text)
+  }
 
   if (order === 'oldest') {
     matches.reverse()
@@ -99,8 +122,15 @@ function Collection({ trips }: { trips: Trip[] }) {
             type="search"
             aria-label="搜尋行程"
             placeholder="搜尋山名或日期"
+            ref={input}
             value={query}
-            onChange={event => setQuery(event.target.value)}
+            onChange={event => {
+              // Half-typed Zhuyin or Pinyin matches nothing. Wait for the finished characters.
+              const composing = (event.nativeEvent as InputEvent).isComposing
+              if (composing) setQuery(event.target.value)
+              else search(event.target.value)
+            }}
+            onCompositionEnd={event => search(event.currentTarget.value)}
           />
         </label>
         <label className={s.sort}>
@@ -122,7 +152,16 @@ function Collection({ trips }: { trips: Trip[] }) {
       ) : (
         <div className={s.noMatch} role="status">
           <p>沒有符合的行程</p>
-          <Button variant="ghost" onClick={() => setQuery('')}>清除搜尋</Button>
+          <Button
+            variant="ghost"
+            onClick={event => {
+              search('')
+              // Only for the keyboard (detail 0): focusing after a tap would open the phone's keyboard.
+              if (event.detail === 0) input.current?.focus()
+            }}
+          >
+            清除搜尋
+          </Button>
         </div>
       )}
     </>
@@ -179,8 +218,10 @@ export function HomeScreen() {
       setAttempt(n => n + 1)
     }
     document.addEventListener('visibilitychange', refresh)
+    addEventListener(TRIPS_CHANGED, refresh)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
+      removeEventListener(TRIPS_CHANGED, refresh)
     }
   }, [])
 

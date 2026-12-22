@@ -30,6 +30,10 @@
   overflow: visible;
 }
 
+body:has(.heroExpanded) {
+  overflow: hidden;
+}
+
 .heroExpanded {
   position: fixed;
   z-index: 40;
@@ -53,7 +57,8 @@
   right: var(--safe-right);
 }
 
-.hero :global(.maplibregl-ctrl-attrib) {
+/* Both classes: MapLibre's own two-class rule loads later and would win over one. */
+.hero :global(.maplibregl-ctrl.maplibregl-ctrl-attrib) {
   max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 70px);
   margin: 0 6px 6px 0;
   padding: 0 8px;
@@ -400,10 +405,15 @@
 }
 
 .stats {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+/* Equal columns, until large text needs a second row. */
+.stats > * {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 .profile {
@@ -756,6 +766,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The iOS keyboard pushes the viewer up. Without this the journal shows through below it. */
+body:has(.viewer textarea:focus) :is(.hero, .sheet) {
+  visibility: hidden;
+}
+
 .viewer {
   width: 100%;
   max-width: none;
@@ -970,7 +985,8 @@
     display: block;
     position: relative;
     height: 100%;
-    min-width: 0;
+    /* Room for both arrows beside each other on a very tall photo. */
+    min-width: 116px;
     max-width: 100%;
     aspect-ratio: var(--ar);
   }
@@ -1035,7 +1051,7 @@
     display: none;
   }
 
-  .hero:not(.heroExpanded) :global(.maplibregl-ctrl-attrib) {
+  .hero:not(.heroExpanded) :global(.maplibregl-ctrl-bottom-right) {
     max-width: calc(100% - 24px);
   }
 

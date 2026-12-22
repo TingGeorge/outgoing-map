@@ -98,3 +98,29 @@ test('two tabs editing the same memory keep both edits', async ({ page, context 
     await expect(tab.locator('ol').getByText('第二個分頁寫的說明')).toBeVisible()
   }
 })
+
+test('two tabs writing the same diary: coming back shows the newest text, and writing at once keeps both', async ({ page, context }) => {
+  await setup(page)
+  const id = await seed(page)
+
+  const other = await context.newPage()
+  await setup(other)
+
+  await page.goto(`./#/trip/${id}`)
+  await other.goto(`./#/trip/${id}`)
+  await expect(other.getByLabel('日記')).toBeVisible()
+
+  await page.getByLabel('日記').fill('早上寫的。')
+  await expect(page.getByText('已自動儲存')).toBeVisible()
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(other.getByLabel('日記')).toHaveValue('早上寫的。')
+
+  await page.getByLabel('日記').fill('早上寫的，補一句。')
+  await expect(page.getByText('已自動儲存')).toBeVisible()
+  await other.getByLabel('日記').fill('另一個分頁寫的。')
+  await expect(other.getByText('已自動儲存')).toBeVisible()
+  await expect(other.getByLabel('日記')).toHaveValue('早上寫的，補一句。\n\n另一個分頁寫的。')
+
+  await page.reload()
+  await expect(page.getByLabel('日記')).toHaveValue('早上寫的，補一句。\n\n另一個分頁寫的。')
+})

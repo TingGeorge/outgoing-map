@@ -499,6 +499,27 @@ describe('export and import', () => {
     await expect(storage.importTrip(new Blob([traversal]))).resolves.toMatchObject({ title: 't', photoCount: 0 })
   })
 
+  test.each([
+    ['data descriptor', [0x50, 0x4b, 0x07, 0x08]],
+    ['next file', [0x50, 0x4b, 0x03, 0x04]],
+    ['directory', [0x50, 0x4b, 0x01, 0x02]],
+    ['end of archive', [0x50, 0x4b, 0x05, 0x06]],
+  ])('a photo whose bytes look like a zip %s signature survives export and import', async (_, signature) => {
+    const original = readFileSync('tests/fixtures/hehuan-0720-gps.jpg')
+    const comment = [0xff, 0xfe, 0x00, 0x20, ...signature, ...new Array(26).fill(0)]
+    const bytes = new Uint8Array([...original.subarray(0, 2), ...comment, ...original.subarray(2)])
+    const trip = await storage.createTrip({ title: '備份' })
+    await storage.addPhotos(trip.id, [new File([bytes], 'signature.jpg', { type: 'image/jpeg' })])
+
+    const exported = await storage.exportTrip(trip.id)
+    const restored = await storage.importTrip(exported)
+
+    expect(restored.photoCount).toBe(1)
+    const again = unzipSync(new Uint8Array(await (await storage.exportTrip(restored.id)).arrayBuffer()))
+    const photo = Object.entries(again).find(([name]) => name.startsWith('photos/'))![1]
+    expect(photo).toEqual(bytes)
+  })
+
   test('an entry that inflates past its declared size is stopped while inflating', async () => {
     const m = { format: 'hiking-memories-trip', version: 1, exportedAt: 0, trip: { title: 't', diary: '' }, track: null, photos: [] }
     const manifest = strToU8(JSON.stringify(m))
