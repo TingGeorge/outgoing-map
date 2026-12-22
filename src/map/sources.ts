@@ -5,12 +5,12 @@ export type MapStyle = Exclude<MapOptions['style'], string | undefined>
 export type MapLayer = MapStyle['layers'][number]
 
 export const THUNDERFOREST_ATTRIBUTION =
-  'Maps © <a target="_blank" rel="noopener" href="https://www.thunderforest.com/">Thunderforest</a>, Data © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  '地圖 © <a target="_blank" rel="noopener" href="https://www.thunderforest.com/">Thunderforest</a>，資料 © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap 貢獻者</a>'
 
 export const NLSC_ATTRIBUTION = '<a target="_blank" rel="noopener" href="https://maps.nlsc.gov.tw/">內政部國土測繪中心</a>'
 
 export const TERRAIN_ATTRIBUTION =
-  '地形 <a target="_blank" rel="noopener" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen</a>, U.S. Geological Survey (SRTM, GMTED2010), NOAA (ETOPO1)'
+  '地形 <a target="_blank" rel="noopener" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen</a>、美國地質調查局（SRTM、GMTED2010）、美國海洋暨大氣總署（ETOPO1）'
 
 export const NLSC_PHOTO_TILES = 'https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}'
 

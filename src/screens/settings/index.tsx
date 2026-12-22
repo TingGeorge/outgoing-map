@@ -553,17 +553,17 @@ function AboutSection() {
             <Credit href="https://www.thunderforest.com/" label="Thunderforest">
               平面地圖
             </Credit>
-            <Credit href="https://www.openstreetmap.org/copyright" label="OpenStreetMap contributors">
+            <Credit href="https://www.openstreetmap.org/copyright" label="OpenStreetMap 貢獻者">
               平面地圖資料
             </Credit>
             <Credit href="https://maps.nlsc.gov.tw/" label="內政部國土測繪中心">
               空照影像
             </Credit>
-            <Credit href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" label="Mapzen、USGS、NOAA">
+            <Credit href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" label="Mapzen、美國地質調查局、美國海洋暨大氣總署">
               地形資料（SRTM、GMTED2010、ETOPO1）
             </Credit>
             <Credit href="https://rudymap.tw" label="魯地圖（Rudy Chung）">
-              景點資料 © OpenStreetMap contributors（ODbL），整理自魯地圖
+              景點資料 © OpenStreetMap 貢獻者（ODbL），整理自魯地圖
             </Credit>
           </ul>
 
