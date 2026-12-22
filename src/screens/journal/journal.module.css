@@ -30,6 +30,10 @@
   overflow: visible;
 }
 
+body:has(.heroExpanded) {
+  overflow: hidden;
+}
+
 .heroExpanded {
   position: fixed;
   z-index: 40;
@@ -760,6 +764,11 @@
   padding-left: 1.2em;
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+/* The iOS keyboard pushes the viewer up. Without this the journal shows through below it. */
+body:has(.viewer textarea:focus) :is(.hero, .sheet) {
+  visibility: hidden;
 }
 
 .viewer {

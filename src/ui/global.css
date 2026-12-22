@@ -25,6 +25,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* A rule, not saved and restored by each dialog: two closing together left the page locked. */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
 @media (hover: none) and (pointer: coarse) {
   html,
   body {

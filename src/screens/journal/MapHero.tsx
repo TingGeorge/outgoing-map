@@ -485,19 +485,13 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
   useEffect(() => {
     if (!expanded) return
 
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onCollapse()
     }
 
     addEventListener('keydown', onKey)
 
-    return () => {
-      document.body.style.overflow = before
-      removeEventListener('keydown', onKey)
-    }
+    return () => removeEventListener('keydown', onKey)
   }, [expanded, onCollapse])
 
   return (

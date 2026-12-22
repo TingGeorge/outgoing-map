@@ -338,15 +338,6 @@ function Modal({ open, onClose, kind, labelledBy, label, children }: ModalProps)
     }
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = before
-    }
-  }, [open])
-
   return (
     <dialog
       ref={ref}

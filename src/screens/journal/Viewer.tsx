@@ -66,14 +66,13 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       dialog.showModal()
       dialog.focus()
     }
-
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    return () => {
-      document.body.style.overflow = before
-    }
   }, [])
+
+  // A button that disappears or turns disabled drops the focus, and the arrow keys with it.
+  useEffect(() => {
+    const focused = document.activeElement
+    if (focused === document.body || focused?.matches(':disabled')) ref.current?.focus()
+  })
 
   useEffect(() => setMessage(''), [photoId])
 
@@ -99,7 +98,10 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
 
   if (!photo) return null
 
-  const position = photo.gps ?? photoPin(route, photo).pin
+  // A GPS far from the route is not where the photo was taken. The map uses the track then, and so does this panel.
+  const { pin, estimated } = photoPin(route, photo)
+  const gps = estimated ? null : photo.gps
+  const position = gps ?? pin
   const isCover = coverId === photo.id
 
   const setCover = async () => {
@@ -125,8 +127,9 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       await reload()
       setConfirm(false)
 
-      if (after) onSelect(after.id)
-      else onClose()
+      if (!after) onClose()
+      // Back may have closed the viewer while the photo was being deleted.
+      else if (ref.current) onSelect(after.id)
     } catch (e) {
       setConfirm(false)
       setMessage((e as Error).message)
@@ -147,6 +150,7 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       }}
       onKeyDown={(e) => {
         if (e.target instanceof HTMLTextAreaElement || confirm) return
+        if (e.altKey || e.metaKey || e.ctrlKey) return
         if (e.key === 'ArrowLeft') go(prev)
         if (e.key === 'ArrowRight') go(next)
       }}
@@ -188,9 +192,12 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
               {formatDate(photo.takenAt)}　{formatTime(photo.takenAt)}
             </span>
           ) : <span>拍攝時間不詳</span>}
-          <span>{position?.ele == null ? '海拔不詳' : `${photo.gps ? '照片海拔' : '軌跡海拔'} ${formatMetres(position.ele)} 公尺`}</span>
+          <span>{position?.ele == null ? '海拔不詳' : `${gps ? '照片海拔' : '軌跡海拔'} ${formatMetres(position.ele)} 公尺`}</span>
         </p>
-        <p className={s.viewerPlace}>{photo.gps ? '位置來自照片 GPS' : position ? '位置依拍攝時間及軌跡推估' : '照片位置不詳'}</p>
+        {/* The note below already explains a position that replaces the photo's own GPS. */}
+        {!(estimated && photo.gps) && (
+          <p className={s.viewerPlace}>{gps ? '位置來自照片 GPS' : position ? '位置依拍攝時間及軌跡推估' : '照片位置不詳'}</p>
+        )}
 
         {notes.has(photo.id) && <p className={s.viewerPlace}>{notes.get(photo.id)}</p>}
         <Caption key={photo.id} photo={photo} reload={reload} />
