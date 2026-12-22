@@ -5,6 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: './',
 
+  define: { __BUILT_AT__: JSON.stringify(new Date().toISOString()) },
+
   server: { strictPort: true },
 
   optimizeDeps: { include: ['idb', 'exifr', 'fflate', 'maplibre-gl'] },

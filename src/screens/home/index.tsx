@@ -1,6 +1,6 @@
 import { ArrowUpDown, MountainSnow, Play, Plus, Search, Settings } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { InstallHint, isIOS, isStandalone, requestPersistentStorage } from '../../pwa'
+import { InstallHint, UpdateNotice, isIOS, isStandalone, requestPersistentStorage } from '../../pwa'
 import { href, navigate } from '../../router'
 import { TRIPS_CHANGED, listTrips } from '../../storage'
 import type { Trip } from '../../types'
@@ -270,6 +270,8 @@ export function HomeScreen() {
           </IconButton>
         </div>
       </header>
+
+      <UpdateNotice />
 
       {load.status === 'loading' && <Skeleton />}
 

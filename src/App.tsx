@@ -1,12 +1,13 @@
 import { Component, Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react'
 import { getKey } from './key'
-import { keepFontsOffline } from './pwa'
+import { keepFontsOffline, watchForUpdates } from './pwa'
 import { isBackGuarded, navigate, useRoute } from './router'
 import { HomeScreen } from './screens/home'
 import { WelcomeScreen } from './screens/welcome'
 import { Button, EmptyState, Ridge, Screen, Spinner, Toaster } from './ui'
 
 keepFontsOffline()
+watchForUpdates()
 
 const RELOAD_MARK = 'chunk-reload'
 const RELOAD_WINDOW_MS = 60_000
