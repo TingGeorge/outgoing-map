@@ -723,11 +723,11 @@
   max-width: min(100%, 420px);
   padding: 12px 18px;
   border-radius: var(--radius-bubble);
-  background: var(--color-night);
-  color: var(--color-white);
+  background: var(--color-card);
+  color: var(--color-ink);
   font-size: var(--text-md);
   line-height: 1.5;
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-toast);
   animation: slide-up-small 220ms var(--ease-out);
 }
 
@@ -743,12 +743,12 @@
 
 .toastIcon-info,
 .toastIcon-success {
-  color: var(--color-ridge-near);
+  color: var(--color-ink);
 }
 
 .toastIcon-warning,
 .toastIcon-error {
-  color: var(--color-sun);
+  color: var(--color-accent);
 }
 
 .spinner {
