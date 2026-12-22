@@ -329,8 +329,8 @@ function Modal({ open, onClose, kind, labelledBy, label, children }: ModalProps)
       opener.current = document.activeElement as HTMLElement | null
       dialog.showModal()
 
-      const focused = document.activeElement
-      if (!keyboardUser && !(focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)) dialog.focus()
+      const canType = document.activeElement?.matches('input:not([type="radio"]), textarea')
+      if (!keyboardUser && !canType) dialog.focus()
     }
     if (!open && dialog.open) {
       dialog.close()
