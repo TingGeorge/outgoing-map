@@ -51,6 +51,7 @@
   --shadow-dark: 0 2px 7px #14161818;
   --shadow-accent: none;
   --shadow-float: 0 5px 18px #1416181F;
+  --shadow-toast: 0 0 0 1px #C9CBCC, 0 8px 26px #14161847;
 
   --space-1: 4px;
   --space-2: 8px;
