@@ -39,6 +39,9 @@ const MSG = {
 
 export const TEXT_LIMITS = { title: 80, diary: 100_000, caption: 2_000, fileName: 255 }
 
+// Sent on window when a background import adds a trip, so an open list can read it again.
+export const TRIPS_CHANGED = 'trips-changed'
+
 export const IMPORT_LIMITS = {
   archiveBytes: 768 * 1024 * 1024,
   entries: 2_001,

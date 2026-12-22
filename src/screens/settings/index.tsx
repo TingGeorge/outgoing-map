@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clearKey, getKey, setKey, validateKey } from '../../key'
 import { isStandalone, requestPersistentStorage } from '../../pwa'
 import { goBack, href, navigate } from '../../router'
-import { listTrips, importTrip } from '../../storage'
+import { TRIPS_CHANGED, importTrip, listTrips } from '../../storage'
 import type { KeyCheck } from '../../types'
 import {
   AlertIcon,
@@ -291,6 +291,14 @@ function DataSection() {
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
+  const shown = useRef(false)
+
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
 
   useEffect(() => {
     listTrips()
@@ -316,10 +324,19 @@ function DataSection() {
     try {
       const trip = await importTrip(file)
 
+      // The user may have moved on during a long import. Say it is done without taking over their screen.
+      if (!shown.current) {
+        toast(`已匯入「${trip.title}」`, { tone: 'success' })
+        dispatchEvent(new Event(TRIPS_CHANGED))
+        return
+      }
+
       toast('回憶已匯入', { tone: 'success' })
       navigate({ name: 'trip', id: trip.id }, { replace: true })
     } catch (e) {
-      setError(e instanceof Error ? e.message : '匯入失敗，請再試一次')
+      const message = e instanceof Error ? e.message : '匯入失敗，請再試一次'
+      if (shown.current) setError(message)
+      else toast(message, { tone: 'error' })
     } finally {
       busy.current = false
       setImporting(false)
