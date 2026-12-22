@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fakeImagery } from './helpers'
 
 test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 })
 
@@ -51,6 +52,25 @@ test('the journal puts the map beside the story and keeps the map in view while 
 
   await expect(page.getByRole('button', { name: /放大地圖|展開地圖/ })).toHaveCount(0)
   expect(await noSideScroll(page)).toBe(true)
+})
+
+test('closing the flyover returns to the same place in the story', async ({ page }) => {
+  await fakeImagery(page)
+  const [id] = await seed(page, 1)
+  await page.goto(`./#/trip/${id}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(250)
+  await page.evaluate(() => scrollTo(0, 250))
+
+  await page.getByRole('link', { name: '立體播放' }).click()
+  await page.getByRole('button', { name: '關閉播放' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(250)
+
+  await page.goto('./#/')
+  await page.goto(`./#/trip/${id}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
 })
 
 test('home uses the width of the window for the trips', async ({ page }) => {
