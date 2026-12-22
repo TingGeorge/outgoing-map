@@ -128,3 +128,16 @@ test('isBackGuarded is true only while a guard is armed', async () => {
   expect(isBackGuarded()).toBe(false)
   await settle()
 })
+
+test('two quick goBack calls leave one screen, not two', async () => {
+  fake.history.pushState({ depth: 1 })
+  fake.history.pushState({ depth: 2 })
+  dispatchEvent(new Event('hashchange'))
+  const before = fake.index
+
+  goBack({ name: 'home' })
+  goBack({ name: 'home' })
+  await settle()
+
+  expect(fake.index).toBe(before - 1)
+})
