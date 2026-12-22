@@ -420,6 +420,7 @@
 }
 
 .modal {
+  inset: var(--view-top) 0 calc(var(--keyboard) - var(--view-top));
   padding: 0;
   outline: none;
   border: 0;
@@ -436,7 +437,7 @@
 .dialog {
   width: calc(100% - 2 * var(--gutter));
   max-width: 400px;
-  max-height: 85dvh;
+  max-height: min(85dvh, 100dvh - var(--keyboard) - 24px);
   margin: auto;
   overflow: visible;
 }
@@ -450,7 +451,7 @@
   flex-direction: column;
   gap: var(--space-3);
   overflow-wrap: anywhere;
-  max-height: 85dvh;
+  max-height: inherit;
   overflow-y: auto;
   padding: var(--space-6);
   border-radius: var(--radius-lg);
