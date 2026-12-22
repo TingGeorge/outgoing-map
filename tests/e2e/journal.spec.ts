@@ -1315,6 +1315,26 @@ test.describe('the photo viewer on short and small screens', () => {
   })
 })
 
+test('the caption stays above the iPhone keyboard', async ({ page }) => {
+  await useFakeKey(page)
+  const id = await seed(page, { photos: PHOTOS.slice(0, 1) })
+  await openTrip(page, id)
+  await photoButtons(page).first().click()
+  const caption = page.getByRole('dialog', { name: '照片' }).getByLabel('照片說明')
+  await caption.click()
+
+  // iOS keeps innerHeight and only makes the visual viewport shorter.
+  const keyboardTop = await page.evaluate(() => {
+    const top = Math.round(innerHeight * 0.55)
+    Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => top })
+    visualViewport!.dispatchEvent(new Event('resize'))
+    return top
+  })
+  const box = (await caption.boundingBox())!
+  expect(box.y).toBeGreaterThan(0)
+  expect(box.y + box.height).toBeLessThan(keyboardTop)
+})
+
 test.describe('keyboard focus is visible on the journal controls', () => {
   test.beforeEach(async ({ page }) => {
     await useFakeKey(page)
