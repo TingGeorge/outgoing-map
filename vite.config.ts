@@ -53,9 +53,9 @@ export default defineConfig({
         background_color: '#FFFFFF',
         theme_color: '#FFFFFF',
         icons: [
-          { src: 'icon-192.png?icon-v=2', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: 'icon-512.png?icon-v=2', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: 'icon-maskable-512.png?icon-v=2', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-192.png?icon-v=3', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png?icon-v=3', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png?icon-v=3', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),
