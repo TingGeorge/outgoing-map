@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clearKey, getKey, setKey, validateKey } from '../../key'
-import { isStandalone, requestPersistentStorage } from '../../pwa'
+import {
+  applyUpdate, checkForUpdate, isStandalone, requestPersistentStorage, useUpdateReady, type UpdateCheck,
+} from '../../pwa'
 import { goBack, href, navigate } from '../../router'
 import { TRIPS_CHANGED, importTrip, listTrips } from '../../storage'
 import type { KeyCheck } from '../../types'
@@ -23,9 +25,13 @@ import {
   Spinner,
   TextField,
   UploadIcon,
+  formatDate,
+  formatTime,
   toast,
 } from '../../ui'
 import s from './settings.module.css'
+
+declare const __BUILT_AT__: string
 
 type Check = 'idle' | 'checking' | KeyCheck
 
@@ -467,6 +473,60 @@ function InstallSection() {
   )
 }
 
+const UPDATE_TEXT: Record<UpdateCheck, string> = {
+  ready: '有新版本，可以更新了。',
+  current: '已經是最新版本。',
+  failed: '現在沒辦法檢查，請確認網路後再試一次。',
+}
+
+function UpdateSection() {
+  const ready = useUpdateReady()
+  const [check, setCheck] = useState<'idle' | 'checking' | UpdateCheck>('idle')
+  const builtAt = Date.parse(__BUILT_AT__)
+  const result = ready ? 'ready' : check
+
+  const look = async () => {
+    setCheck('checking')
+    setCheck(await checkForUpdate())
+  }
+
+  return (
+    <section className={s.section} aria-label="版本更新">
+      <SectionTitle>版本更新</SectionTitle>
+
+      <Card radius="md">
+        <div className={s.body}>
+          <dl className={s.facts}>
+            <div className={s.fact}>
+              <dt>目前版本</dt>
+              <dd>
+                {formatDate(builtAt, true).split('　')[0]} {formatTime(builtAt)}
+              </dd>
+            </div>
+          </dl>
+
+          <p className={s.small}>更新時，回憶、照片和鑰匙都會留著。不用刪掉主畫面的圖示，刪掉圖示會連同回憶一起刪除。</p>
+
+          <div className={s.actions}>
+            {ready ? (
+              <Button onClick={applyUpdate}>更新</Button>
+            ) : (
+              <Button variant="dark" disabled={check === 'checking'} onClick={() => void look()}>
+                檢查更新
+              </Button>
+            )}
+          </div>
+
+          <div className={s.status} role="status" aria-live="polite">
+            {result === 'checking' && '正在檢查…'}
+            {result !== 'idle' && result !== 'checking' && UPDATE_TEXT[result]}
+          </div>
+        </div>
+      </Card>
+    </section>
+  )
+}
+
 function Credit({ children, href, label }: { children: ReactNode; href: string; label: string }) {
   return (
     <li>
@@ -539,6 +599,7 @@ export function SettingsScreen() {
       <KeySection />
       <DataSection />
       <InstallSection />
+      <UpdateSection />
       <AboutSection />
       <div className={s.toastRoom} aria-hidden />
     </Screen>

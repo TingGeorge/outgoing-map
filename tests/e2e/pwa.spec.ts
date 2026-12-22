@@ -309,6 +309,49 @@ test('an open app and a relaunched app both move to a new build without a stale 
   }
 })
 
+test('coming back to an open app offers the new version, and updating keeps the memories', async ({ page }, info) => {
+  test.setTimeout(180_000)
+
+  const B = resolve('node_modules/.cache/update-build', `${info.project.name}-${info.parallelIndex}`)
+  buildWithMark(B)
+
+  const server = await serve()
+  const app = `http://localhost:${server.port}/outgoing-map/`
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+
+  try {
+    await page.addInitScript(() => localStorage.setItem('thunderforest-key', 'ffffffffffffffffffffffffffffffff'))
+    await page.goto(app)
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)
+    await page.reload()
+
+    await page.goto(app + '#/new')
+    await page.locator('input[type=file]').nth(0).setInputFiles(fixture('hehuan-north.gpx'))
+    await page.getByRole('button', { name: '建立回憶' }).click()
+    await expect(page.getByRole('button', { name: '看這趟日誌' })).toBeVisible({ timeout: 30_000 })
+
+    await page.goto(app + '#/settings')
+    await page.getByRole('button', { name: '檢查更新' }).click()
+    await expect(page.getByText('已經是最新版本。')).toBeVisible()
+
+    await page.goto(app + '#/')
+    await comeBack()
+    await expect(page.getByRole('heading', { name: '合歡北峰' })).toBeVisible()
+    await expect(page.getByText('有新版本')).toHaveCount(0)
+
+    server.state.root = B
+    await comeBack()
+    await expect(page.getByText('有新版本')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: '更新' }).click()
+
+    await expect(page.locator('meta[name=build-mark]')).toHaveCount(1)
+    await expect(page.getByRole('heading', { name: '合歡北峰' })).toBeVisible()
+    await expect(page.getByText('有新版本')).toHaveCount(0)
+  } finally {
+    await server.close()
+  }
+})
+
 test.describe('with the real key', () => {
   test.skip(!key, 'needs THUNDERFOREST_API_KEY')
 

@@ -758,8 +758,18 @@ function inflateLimited(zip: Awaited<ReturnType<typeof loadZip>>, packed: Uint8A
   return joined
 }
 
-export function importTrip(file: Blob): Promise<Trip> {
-  return quietOnUnload(importArchive(file))
+let imports = 0
+
+export const isImporting = () => imports > 0
+
+export async function importTrip(file: Blob): Promise<Trip> {
+  imports++
+
+  try {
+    return await quietOnUnload(importArchive(file))
+  } finally {
+    imports--
+  }
 }
 
 async function importArchive(file: Blob): Promise<Trip> {

@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Button, Card, CloseIcon } from '../ui'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { isImporting } from '../storage'
+import { Button, Card, CloseIcon, Notice, toast } from '../ui'
+import { UPDATE_READY, isUpdateReady } from './update'
 import s from './pwa.module.css'
+
+export { checkForUpdate, watchForUpdates, type UpdateCheck } from './update'
 
 const DISMISS_KEY = 'pwa-install-hint-dismissed'
 
@@ -144,6 +148,30 @@ function ShareIcon() {
     <svg className={s.share} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="分享">
       <path d="M12 15V3M8 7l4-4 4 4M7 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" />
     </svg>
+  )
+}
+
+function subscribeToUpdate(onReady: () => void) {
+  addEventListener(UPDATE_READY, onReady)
+  return () => removeEventListener(UPDATE_READY, onReady)
+}
+
+export function useUpdateReady(): boolean {
+  return useSyncExternalStore(subscribeToUpdate, isUpdateReady)
+}
+
+export function applyUpdate(): void {
+  if (isImporting()) toast('正在匯入回憶，匯入完成後再更新')
+  else location.reload()
+}
+
+export function UpdateNotice() {
+  if (!useUpdateReady()) return null
+
+  return (
+    <Notice tone="info" title="有新版本" action={<Button onClick={applyUpdate}>更新</Button>}>
+      按一下就換成新版，回憶、照片和鑰匙都會留著。
+    </Notice>
   )
 }
 
