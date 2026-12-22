@@ -595,6 +595,8 @@ test('export as video asks for a speed, records with a cancel button, and Escape
   await expect(ask).toBeVisible()
   await expect(root(page)).toHaveAttribute('data-state', 'paused')
   await expect(ask.getByRole('radio', { name: /1×/ })).toBeChecked()
+  // The ring is for people who use the keyboard, not for a tap.
+  await expect(ask.getByRole('radio', { name: /1×/ })).not.toBeFocused()
 
   await ask.getByText('2×').click()
   await expect(ask.getByRole('radio', { name: /2×/ })).toBeChecked()
