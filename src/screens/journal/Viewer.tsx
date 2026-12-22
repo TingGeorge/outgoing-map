@@ -66,14 +66,13 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       dialog.showModal()
       dialog.focus()
     }
-
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    return () => {
-      document.body.style.overflow = before
-    }
   }, [])
+
+  // A button that disappears or turns disabled drops the focus, and the arrow keys with it.
+  useEffect(() => {
+    const focused = document.activeElement
+    if (focused === document.body || focused?.matches(':disabled')) ref.current?.focus()
+  })
 
   useEffect(() => setMessage(''), [photoId])
 
@@ -125,8 +124,9 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       await reload()
       setConfirm(false)
 
-      if (after) onSelect(after.id)
-      else onClose()
+      if (!after) onClose()
+      // Back may have closed the viewer while the photo was being deleted.
+      else if (ref.current) onSelect(after.id)
     } catch (e) {
       setConfirm(false)
       setMessage((e as Error).message)
@@ -147,6 +147,7 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
       }}
       onKeyDown={(e) => {
         if (e.target instanceof HTMLTextAreaElement || confirm) return
+        if (e.altKey || e.metaKey || e.ctrlKey) return
         if (e.key === 'ArrowLeft') go(prev)
         if (e.key === 'ArrowRight') go(next)
       }}

@@ -30,6 +30,10 @@
   overflow: visible;
 }
 
+body:has(.heroExpanded) {
+  overflow: hidden;
+}
+
 .heroExpanded {
   position: fixed;
   z-index: 40;

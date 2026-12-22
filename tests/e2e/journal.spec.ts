@@ -1434,3 +1434,69 @@ test('a tall portrait fits above the photo details after rotating the phone', as
   await dialog.getByLabel('照片說明').fill('山頂的風景')
   await expect(dialog.getByLabel('照片說明')).toHaveValue('山頂的風景')
 })
+
+test.describe('deleting from the photo viewer', () => {
+  test.beforeEach(async ({ page }) => {
+    await useFakeKey(page)
+  })
+
+  const pageScrolls = (page: Page) => page.evaluate(() => getComputedStyle(document.body).overflowY !== 'hidden')
+
+  test('the page scrolls again after the only photo is deleted', async ({ page }) => {
+    const id = await seed(page, { photos: PHOTOS.slice(0, 1) })
+    await openTrip(page, id)
+
+    await photoButtons(page).first().click()
+    expect(await pageScrolls(page)).toBe(false)
+    await viewer(page).getByRole('button', { name: '刪除照片' }).click()
+    await page.getByRole('button', { name: '刪除', exact: true }).click()
+
+    await expect(viewer(page)).toBeHidden()
+    await expect(photoButtons(page)).toHaveCount(0)
+    expect(await pageScrolls(page)).toBe(true)
+  })
+
+  test('Back while a photo is being deleted leaves the viewer closed', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
+    await photoButtons(page).first().click()
+    await viewer(page).getByRole('button', { name: '刪除照片' }).click()
+    // Hold the delete open long enough for Back to land in the middle of it.
+    await page.evaluate(() => {
+      const remove = IDBObjectStore.prototype.delete
+      IDBObjectStore.prototype.delete = function (...args) {
+        const until = performance.now() + 300
+        const wait = () => {
+          if (performance.now() < until) this.count().onsuccess = wait
+        }
+        wait()
+        return remove.apply(this, args)
+      }
+    })
+    await page.getByRole('button', { name: '刪除', exact: true }).click()
+    await expect.poll(() => overlayLevel(page)).toBe(1)
+    await page.goBack()
+
+    await expect(photoButtons(page)).toHaveCount(3)
+    await page.waitForTimeout(300)
+    await expect(viewer(page)).toBeHidden()
+    expect(await pageScrolls(page)).toBe(true)
+  })
+
+  test('arrow keys keep working after the focused button disappears or turns disabled', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
+    await photoButtons(page).nth(2).click()
+    await viewer(page).getByRole('button', { name: '下一張' }).click()
+    await expect(viewer(page).getByText('第 4 張，共 4 張')).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(viewer(page).getByText('第 3 張，共 4 張')).toBeVisible()
+
+    await viewer(page).getByRole('button', { name: '設為封面' }).click()
+    await expect(viewer(page).getByRole('button', { name: '這是封面' })).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await expect(viewer(page).getByText('第 4 張，共 4 張')).toBeVisible()
+  })
+})
