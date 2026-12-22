@@ -130,6 +130,8 @@ test('isBackGuarded is true only while a guard is armed', async () => {
 })
 
 test('two quick goBack calls leave one screen, not two', async () => {
+  // Let the double tap window of the previous test pass.
+  await new Promise((done) => setTimeout(done, 460))
   fake.history.pushState({ depth: 1 })
   fake.history.pushState({ depth: 2 })
   dispatchEvent(new Event('hashchange'))

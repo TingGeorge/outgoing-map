@@ -66,7 +66,6 @@ main.page {
 .headerActions a {
   flex: none;
   box-shadow: none;
-  color: var(--color-ink);
 }
 
 .create {
@@ -77,6 +76,7 @@ main.page {
   padding: 0 14px;
   font-weight: 650;
   background: var(--color-action);
+  color: var(--color-on-action);
   border-radius: var(--radius-sm);
   text-decoration: none;
 }
@@ -185,7 +185,7 @@ main.page {
   color: var(--color-ink);
   cursor: pointer;
   border-radius: 50%;
-  box-shadow: 0 1px 8px #12271925;
+  box-shadow: 0 1px 8px #14161825;
 }
 
 
@@ -256,6 +256,7 @@ main.page {
 @media (hover: hover) and (pointer: fine) {
   .quickPlay:hover {
     background: var(--color-action);
+    color: var(--color-on-action);
   }
 }
 

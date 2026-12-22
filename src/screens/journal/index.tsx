@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { buildRoute, buildTimeline, distanceM, elevationProfile } from '../../core'
 import { poisAlongRoute } from '../../poi'
-import { goBack, href } from '../../router'
+import { goBack, href, parseRoute } from '../../router'
 import { TEXT_LIMITS, getTrack, getTrip, listPhotos, updateTrip } from '../../storage'
 import type { ElevationProfile, Photo, PoiOnRoute, Route, Trip } from '../../types'
 import {
@@ -148,6 +148,9 @@ export function JournalScreen({ tripId }: JournalScreenProps) {
   return <Journal data={state.data} reload={reload} />
 }
 
+// Closing the flyover puts the reader back where they were in the story.
+let place: { tripId: string; scrollY: number } | null = null
+
 function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const { trip, photos, route, profile } = data
 
@@ -167,6 +170,20 @@ function Journal({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       gone = true
     }
   }, [route])
+
+  // The story grows when the places along the route arrive, so go there once more after that.
+  useLayoutEffect(() => {
+    if (place?.tripId === trip.id) window.scrollTo(0, place.scrollY)
+    if (pois.length > 0) place = null
+  }, [trip.id, pois])
+
+  useLayoutEffect(() => {
+    return () => {
+      const next = parseRoute(location.hash).name
+      if (next === 'fly') place = { tripId: trip.id, scrollY: window.scrollY }
+      else if (next !== 'trip') place = null
+    }
+  }, [trip.id])
 
   const timeline = useMemo(() => buildTimeline(route, photos, pois), [route, photos, pois])
   const ordered = useMemo(() => timeline.flatMap((item) => (item.kind === 'photo' ? [item.photo] : [])), [timeline])
