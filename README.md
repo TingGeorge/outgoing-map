@@ -65,7 +65,7 @@
 | `src/key/` | Thunderforest 金鑰的儲存與驗證 |
 | `src/map/` | 圖磚網址、來源標示、平面與立體地圖的 MapLibre 樣式；`maplibre.ts` 載入 MapLibre |
 | `src/ui/` | 設計 token、共用元件、圖示、日期與數字格式 |
-| `src/pwa/` | 加入主畫面提示、持久儲存 |
+| `src/pwa/` | 加入主畫面提示、持久儲存、新版本檢查與更新 |
 | `src/screens/<畫面>/` | welcome、home、new-trip、journal、flyover、settings |
 | `tests/fixtures/` | 合歡北峰 GPX（有與沒有時間）、4 張帶 EXIF 的照片 |
 
@@ -111,6 +111,7 @@
 - 匯出影片（`src/screens/flyover/video.ts`）：把 MapLibre 的畫面在每次 `render` 時畫進另一個 2D canvas，再疊上標題、日期、已走距離與海拔、健行者、照片停靠點、照片（讀取大圖，缺少大圖時使用縮圖）和影像來源標示，用 `canvas.captureStream` + `MediaRecorder` 錄成影片；格式依序選 MP4（H.264）或 WebM，瀏覽器都不支援時不顯示「匯出影片」。開始錄製時依視窗比例重新渲染，目標長邊 1920、短邊上限 1080，畫素比上限為 4。錄影結束後回復螢幕畫素比；錄影中畫面大小改變（轉向、調整視窗）時影片尺寸不變，地圖等比例填滿、裁掉多出來的部分。錄影會從頭播放一次（開場、飛行、結尾），結尾停穩後再多錄 0.7 秒才結束；錄影中切到背景、地圖失敗、按 Esc 或「取消」都會中止。做好後可以分享（`navigator.canShare` 支援檔案時）或下載，檔名 `${title}-${yyyy-mm-dd}-立體播放.mp4`。
 - 寬螢幕：`Screen` 的 `wide`：`'page'`（首頁，最寬 1120px）、`'full'`（日誌，左邊地圖固定、右邊內容可捲動，1024px 以上）；其他畫面在 1024px 以上是 600px 的欄。
 - 畫面除了 welcome 與 home 都是延遲載入；載入失敗（例如新版 Service Worker 接手後還開著的舊頁面要舊的 chunk）時，連線中會自動重新載入一次（`sessionStorage` 記號防止重複重載）；離線或已重載過仍失敗就顯示重新載入的畫面，重新載入就是新版。Service Worker 預先快取所有 chunk，所以離線也打得開。
+- 更新：打開或回到 App 時檢查新版本，新的 Service Worker 接手後首頁出現「有新版本」，按下只會重新載入；設定顯示建置時間並可手動檢查。iPhone 主畫面版的資料存在圖示自己的資料夾，刪掉圖示就會刪掉回憶，所以更新不能靠刪掉重加。
 - 字型：Google Fonts 的樣式表加了 `crossorigin`，WebKit 才會讓字型檔經過 Service Worker（不加的話 WebKit 完全不經過，`google-fonts-files` 不會出現）。第一次開啟時 Service Worker 還沒接手，`keepFontsOffline()`（在 `App.tsx` 呼叫）會在接手後把已經載入的字型檔再抓一次放進快取。離線時只有看過的字有手寫字型，其他字照字型堆疊退回。
 - 測試金鑰的規則照上面 `.env` 的那一條。旅程測試 `tests/e2e/journey.spec.ts` 用真的鑰匙走完整個 App；設 `JOURNEY_SHOTS=<資料夾>` 會存下每個畫面的截圖。
 
