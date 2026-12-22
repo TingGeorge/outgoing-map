@@ -224,7 +224,7 @@ export function InstallHint() {
 
         {ios ? (
           <p className={s.text}>
-            點 <ShareIcon /> 分享，再選「加入主畫面」。看不到分享時，先點「⋯」；看不到「加入主畫面」時，往下捲或點「更多」。
+            點 <ShareIcon /> 分享，再選「加入主畫面」。看不到分享時，先點網址列的「⋯」或「☰」；看不到「加入主畫面」時，往下捲或點「更多」。
           </p>
         ) : dock ? (
           <p className={s.text}>在 Safari 上方的選單列選「檔案」，再選「加入 Dock」。</p>

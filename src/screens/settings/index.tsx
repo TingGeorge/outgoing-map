@@ -447,7 +447,7 @@ function InstallSection() {
                 <li>
                   <strong>iPhone（Safari）</strong>
                   <br />
-                  點 <span className={s.share}><ShareIcon size={20} /></span> 分享，再選「加入主畫面」。看不到分享時，先點「⋯」；看不到「加入主畫面」時，往下捲或點「更多」。
+                  點 <span className={s.share}><ShareIcon size={20} /></span> 分享，再選「加入主畫面」。看不到分享時，先點網址列的「⋯」或「☰」；看不到「加入主畫面」時，往下捲或點「更多」。
                 </li>
                 <li>
                   <strong>Android（Chrome）</strong>
