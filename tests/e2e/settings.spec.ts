@@ -134,7 +134,7 @@ test('shows trip count, storage use and persistence', async ({ page }) => {
 test('lists the credits with safe external links', async ({ page }) => {
   await openSettings(page)
 
-  for (const name of ['Thunderforest', 'OpenStreetMap contributors', '內政部國土測繪中心', '魯地圖（Rudy Chung）', '原始碼']) {
+  for (const name of ['Thunderforest', 'OpenStreetMap 貢獻者', '內政部國土測繪中心', '魯地圖（Rudy Chung）', '原始碼']) {
     const link = page.getByRole('link', { name })
     await expect(link).toHaveAttribute('target', '_blank')
     await expect(link).toHaveAttribute('rel', /noopener/)
