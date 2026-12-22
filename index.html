@@ -18,6 +18,17 @@
     <link rel="stylesheet" media="print" onload="this.media='all'"
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" crossorigin />
     <title>登山回憶</title>
+    <script>
+      // An update can replace the files while this page is still asking for the old ones. Load the new page then, once.
+      addEventListener('error', (event) => {
+        if (event.target.type !== 'module') return
+
+        const key = 'launch-reload'
+        if (Date.now() - Number(sessionStorage.getItem(key)) < 60000) return
+        sessionStorage.setItem(key, Date.now())
+        location.reload()
+      }, true)
+    </script>
     <style>
       /* This shell is visible only while the entry module is still on its way. */
       #launch {
