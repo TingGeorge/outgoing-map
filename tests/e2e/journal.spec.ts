@@ -1352,8 +1352,8 @@ test('distant photos leave the route readable, can be shown, and keep their own 
       <trkpt lat="23.505" lon="121"><time>2026-11-07T00:30:00Z</time></trkpt>
     </trkseg>
     <trkseg>
-      <trkpt lat="23.505" lon="121"><time>2026-11-07T01:15:00Z</time></trkpt>
-      <trkpt lat="23.51" lon="121"><time>2026-11-07T01:30:00Z</time></trkpt>
+      <trkpt lat="23.505" lon="121"><ele>3000</ele><time>2026-11-07T01:15:00Z</time></trkpt>
+      <trkpt lat="23.51" lon="121"><ele>3000</ele><time>2026-11-07T01:30:00Z</time></trkpt>
     </trkseg>
   </trk></gpx>`
   const id = await seed(page, { gpxXml })
@@ -1372,6 +1372,12 @@ test('distant photos leave the route readable, can be shown, and keep their own 
   await photoButtons(page).nth(1).click()
   await expect(viewer(page).getByText('位置來自照片 GPS')).toBeVisible()
   await expect(viewer(page).getByText(/照片 GPS 距路線約/)).toBeVisible()
+
+  // 09:26 sits on the track by its time, so the panel must not claim the far GPS.
+  await viewer(page).getByRole('button', { name: '下一張' }).click()
+  await expect(viewer(page).getByText(/依拍攝時間推估位置/)).toBeVisible()
+  await expect(viewer(page).getByText('位置來自照片 GPS')).toHaveCount(0)
+  await expect(viewer(page).getByText('軌跡海拔 3,000 公尺')).toBeVisible()
 })
 
 async function seedPortraitTrips(page: Page) {
@@ -1451,7 +1457,7 @@ test.describe('deleting from the photo viewer', () => {
     await viewer(page).getByRole('button', { name: '刪除照片' }).click()
     await page.getByRole('button', { name: '刪除', exact: true }).click()
 
-    await expect(viewer(page)).toBeHidden()
+    await expect(page.getByRole('dialog', { name: '照片', exact: true })).toBeHidden()
     await expect(photoButtons(page)).toHaveCount(0)
     expect(await pageScrolls(page)).toBe(true)
   })
@@ -1480,7 +1486,7 @@ test.describe('deleting from the photo viewer', () => {
 
     await expect(photoButtons(page)).toHaveCount(3)
     await page.waitForTimeout(300)
-    await expect(viewer(page)).toBeHidden()
+    await expect(page.getByRole('dialog', { name: '照片', exact: true })).toBeHidden()
     expect(await pageScrolls(page)).toBe(true)
   })
 
