@@ -114,6 +114,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
   let stream: MediaStream | undefined
   let sized = false
   let overlayScale = 0
+  let statusBelow: boolean | null = null
   let finished = false
   let delivering = false
   let settledAt = 0
@@ -237,6 +238,13 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const oy = (H - vh * m) / 2
     const now = performance.now()
 
+    // Decided once with a long status, so the card does not change shape during the movie.
+    if (statusBelow === null) {
+      ctx.font = `500 ${13 * k}px ${body}`
+      const longest = overlay.status({ ...view.info, distanceM: 99_900, eleM: 3_999 })
+      statusBelow = overlay.subtitle !== '' && ctx.measureText(besideDate(longest)).width > titleRoom(k, W)
+    }
+
     ctx.fillStyle = COLOR.ground
     ctx.fillRect(0, 0, W, H)
     ctx.drawImage(view.canvas, ox, oy, vw * m, vh * m)
@@ -277,7 +285,8 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
       }
     }
 
-    titleCard(ctx, k, W, overlay.title, `${overlay.subtitle}${overlay.subtitle ? '　' : ''}${overlay.status(view.info)}`)
+    const status = overlay.status(view.info)
+    titleCard(ctx, k, W, overlay.title, statusBelow ? [overlay.subtitle, status] : [besideDate(status)])
     credits(ctx, k, W, H, overlay.attribution)
 
     const progress = Math.round(view.info.fraction * 200) / 200
@@ -312,7 +321,7 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     const textHeight = ((stop.caption ? 22 : 0) + (stop.meta ? 20 : 0) + (stop.locationNote ? 18 : 0)) * k
 
     // Keep the whole image between the title and credits, even for a portrait shot in a landscape movie.
-    const top = 88 * k
+    const top = (statusBelow ? 108 : 88) * k
     const bottom = height - (width < 480 * k ? 78 : 58) * k
     const room = Math.max(1, bottom - top - textHeight - 2 * pad)
     const scale = Math.min((width - 36 * k) / img.naturalWidth, room / img.naturalHeight)
@@ -354,20 +363,27 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     c.restore()
   }
 
-  function titleCard(c: CanvasRenderingContext2D, k: number, W: number, title: string, sub: string) {
+  function besideDate(status: string) {
+    return overlay.subtitle ? `${overlay.subtitle}　${status}` : status
+  }
+
+  function titleRoom(k: number, W: number) {
+    return Math.min(W - 32 * k, 520 * k) - 32 * k
+  }
+
+  function titleCard(c: CanvasRenderingContext2D, k: number, W: number, title: string, rows: string[]) {
     const x = 16 * k
     const y = 16 * k
-    const max = Math.min(W - 32 * k, 520 * k)
+    const room = titleRoom(k, W)
 
     c.save()
     c.font = `700 ${20 * k}px ${hand}`
-    const t = ellipsis(c, title, max - 32 * k)
+    const t = ellipsis(c, title, room)
     const tw = c.measureText(t).width
     c.font = `500 ${13 * k}px ${body}`
-    const s = ellipsis(c, sub, max - 32 * k)
-    const sw = c.measureText(s).width
-    const w = Math.min(Math.max(tw, sw) + 32 * k, max)
-    const h = (s ? 64 : 46) * k
+    const lines = rows.map((row) => ellipsis(c, row, room))
+    const w = Math.max(tw, ...lines.map((line) => c.measureText(line).width)) + 32 * k
+    const h = (44 + 20 * lines.length) * k
 
     c.shadowColor = 'rgba(0, 0, 0, 0.25)'
     c.shadowBlur = 14 * k
@@ -380,11 +396,9 @@ export function recordFlight(flight: Flight, format: VideoFormat, overlay: Video
     c.fillStyle = COLOR.ink
     c.font = `700 ${20 * k}px ${hand}`
     c.fillText(t, x + 16 * k, y + 30 * k)
-    if (s) {
-      c.fillStyle = COLOR.muted
-      c.font = `500 ${13 * k}px ${body}`
-      c.fillText(s, x + 16 * k, y + 52 * k)
-    }
+    c.fillStyle = COLOR.muted
+    c.font = `500 ${13 * k}px ${body}`
+    lines.forEach((line, i) => c.fillText(line, x + 16 * k, y + (52 + 20 * i) * k))
     c.restore()
   }
 
