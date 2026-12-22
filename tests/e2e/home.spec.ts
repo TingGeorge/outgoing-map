@@ -25,7 +25,11 @@ test('first run: explains the three steps and offers the main button', async ({ 
   await expect(page.getByRole('link', { name: '設定' })).toHaveAttribute('href', '#/settings')
   await noHorizontalScroll(page)
 
-  await page.getByRole('link', { name: '新的回憶' }).click()
+  const create = page.getByRole('link', { name: '新的回憶' })
+  await expect(create).toHaveCSS('background-color', 'rgb(35, 39, 43)')
+  await expect(create).toHaveCSS('color', 'rgb(255, 255, 255)')
+
+  await create.click()
   await expect(page).toHaveURL(/#\/new$/)
 })
 

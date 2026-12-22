@@ -3,7 +3,7 @@
 
   position: relative;
   height: clamp(320px, 46dvh, 440px);
-  background: #E2EAD0;
+  background: #ECECEA;
 }
 
 .loadingMap {
@@ -15,7 +15,7 @@
   justify-content: center;
   padding: calc(80px + var(--safe-top)) 48px calc(24px + var(--overlap));
   gap: 16px;
-  background: #E2EAD0;
+  background: #ECECEA;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
   pointer-events: none;
@@ -87,7 +87,7 @@ body:has(.heroExpanded) {
   font-family: var(--font-body);
   font-size: var(--text-lg);
   font-weight: 700;
-  background: rgba(28, 42, 34, 0.5);
+  background: rgba(29, 31, 33, 0.5);
   padding-bottom: var(--overlap);
 }
 
@@ -111,7 +111,7 @@ body:has(.heroExpanded) {
 
 .controlsEnd a {
   background: var(--color-action);
-  color: var(--color-ink);
+  color: var(--color-on-action);
   border-radius: var(--radius-sm);
 }
 
@@ -183,7 +183,7 @@ body:has(.heroExpanded) {
 }
 
 .photoPin[data-estimated] .photoRing {
-  outline: 2px dashed #155841;
+  outline: 2px dashed var(--color-ink);
   outline-offset: 2px;
 }
 
@@ -193,7 +193,7 @@ body:has(.heroExpanded) {
   border-radius: 50%;
   border: 3px solid var(--color-white);
   background: var(--color-sun);
-  box-shadow: 0 3px 10px rgba(36, 53, 44, 0.3);
+  box-shadow: 0 3px 10px rgba(29, 31, 33, 0.3);
   overflow: hidden;
   transition: transform var(--press-duration) var(--ease-out);
 }
@@ -323,7 +323,7 @@ body:has(.heroExpanded) {
   flex-direction: column;
   gap: 22px;
   margin-top: -30px;
-  box-shadow: 0 -4px 16px #0b221614;
+  box-shadow: 0 -4px 16px #14161814;
   padding: 26px calc(var(--gutter) + var(--safe-right)) calc(var(--space-8) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-bg);
@@ -639,7 +639,7 @@ body:has(.heroExpanded) {
   padding: 30px 22px 24px;
   border-radius: 6px;
   background: var(--color-note);
-  box-shadow: 0 8px 20px rgba(36, 53, 44, 0.1);
+  box-shadow: 0 8px 20px rgba(29, 31, 33, 0.1);
 }
 
 .tape {
@@ -704,7 +704,7 @@ body:has(.heroExpanded) {
 }
 
 .diary:focus-within {
-  box-shadow: 0 0 0 3px var(--color-leaf), 0 8px 20px rgba(36, 53, 44, 0.1);
+  box-shadow: 0 0 0 3px var(--color-leaf), 0 8px 20px rgba(29, 31, 33, 0.1);
 }
 
 .bone {
@@ -878,7 +878,7 @@ body:has(.viewer textarea:focus) :is(.hero, .sheet) {
 
 .prev :global(button),
 .next :global(button) {
-  background: rgba(28, 42, 34, 0.6);
+  background: rgba(29, 31, 33, 0.6);
 }
 
 .viewerPanel {
@@ -1067,6 +1067,6 @@ body:has(.viewer textarea:focus) :is(.hero, .sheet) {
     margin-top: 0;
     padding: 36px 40px calc(48px + var(--safe-bottom));
     border-radius: 0;
-    box-shadow: -12px 0 32px rgba(36, 53, 44, 0.08);
+    box-shadow: -12px 0 32px rgba(29, 31, 33, 0.08);
   }
 }

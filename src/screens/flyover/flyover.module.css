@@ -92,7 +92,7 @@
   padding: 16px 18px 12px;
   border-radius: var(--radius-sheet);
   background: var(--color-card);
-  box-shadow: 0 6px 28px #11291926;
+  box-shadow: 0 6px 28px #14161826;
 }
 
 .cardHead {
@@ -219,7 +219,7 @@
   width: 64px;
   height: 64px;
   background: var(--color-action);
-  color: var(--color-ink);
+  color: var(--color-on-action);
 }
 
 @media (max-width: 359px) {
@@ -546,7 +546,7 @@
   gap: 14px;
   padding: calc(max(var(--safe-top), 12px) + 68px) calc(16px + var(--safe-right)) calc(max(var(--safe-bottom), 12px) + 24px)
     calc(16px + var(--safe-left));
-  background: rgba(20, 28, 23, 0.94);
+  background: rgba(20, 21, 22, 0.94);
   cursor: zoom-out;
   animation: fade 180ms ease-out both;
 }
