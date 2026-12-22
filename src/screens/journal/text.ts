@@ -21,7 +21,8 @@ export function photoAlt(photo: Photo): string {
 }
 
 export function short(text: string, max = 200): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
+  const characters = Array.from(text)
+  return characters.length > max ? `${characters.slice(0, max).join('')}…` : text
 }
 
 export function exportFileName(title: string, at: number): string {

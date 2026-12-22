@@ -181,6 +181,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
   const mapRef = useRef<{ map: MlMap; lib: MapLibre } | null>(null)
   const [ready, setReady] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const movedByUser = useRef(false)
 
   const hike = useMemo(() => bounds(route, photos, false), [route, photos])
   const entire = useMemo(() => bounds(route, photos, true), [route, photos])
@@ -236,6 +237,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       m.addControl(new lib.AttributionControl({ compact: false, customAttribution: '' }), 'bottom-right')
 
       let checked = false
+      let offline = false
 
       m.on('error', (e) => {
         if (cancelled || checked || (e as { sourceId?: string }).sourceId !== 'outdoors') return
@@ -245,9 +247,23 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
         setTimeout(() => {
           if (cancelled) return
           void validateKey(key).then((result) => {
-            if (!cancelled && result !== 'valid') onProblem(result === 'invalid' ? 'key' : 'offline')
+            if (cancelled || result === 'valid') return
+            offline = result !== 'invalid'
+            onProblem(offline ? 'offline' : 'key')
           })
         }, 1000)
+      })
+
+      // A tile that arrives means the network is back.
+      m.on('sourcedata', (e) => {
+        if (cancelled || !offline || e.sourceId !== 'outdoors' || !e.tile) return
+        offline = false
+        checked = false
+        onProblem(null)
+      })
+
+      m.on('movestart', (e) => {
+        if (e.originalEvent) movedByUser.current = true
       })
 
       m.on('webglcontextlost', () => !cancelled && onProblem('webgl'))
@@ -265,7 +281,8 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
 
       observer = new ResizeObserver(() => {
         m.resize()
-        if (mapRef.current) fit(m, latest.current.area, latest.current.expanded)
+        // A collapsing address bar also resizes the map. Keep the place the user moved to.
+        if (mapRef.current && !movedByUser.current) fit(m, latest.current.area, latest.current.expanded)
       })
       observer.observe(container.current)
     })()
@@ -287,6 +304,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
     const geometry = lines.length > 1 ? ({ type: 'MultiLineString', coordinates: lines } as const) : ({ type: 'LineString', coordinates: lines[0] ?? [] } as const)
     source?.setData(lines.length ? { type: 'Feature', properties: {}, geometry } : { type: 'FeatureCollection', features: [] })
 
+    movedByUser.current = false
     fit(current.map, latest.current.area, latest.current.expanded)
   }, [ready, route, areaKey])
 
@@ -355,6 +373,7 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
       const button = document.createElement('button')
       button.type = 'button'
       button.className = s.photoPin ?? ''
+      button.dataset.photo = photo.id
       if (estimated && !(showAll && photo.gps)) {
         button.dataset.estimated = 'true'
         button.title = '依拍攝時間推估位置'
@@ -476,11 +495,23 @@ export function MapHero({ route, photos, pois, expanded, onExpand, onCollapse, o
 
     const frame = requestAnimationFrame(() => {
       map.resize()
+      movedByUser.current = false
       fit(map, latest.current.area, expanded)
     })
 
     return () => cancelAnimationFrame(frame)
   }, [ready, expanded])
+
+  // The button that was pressed is replaced by the other one. Move the focus along with it.
+  const wasExpanded = useRef(expanded)
+
+  useEffect(() => {
+    if (wasExpanded.current === expanded) return
+    wasExpanded.current = expanded
+
+    const button = expanded ? `.${s.controls} button` : `.${s.expand} button`
+    container.current?.parentElement?.querySelector<HTMLElement>(button)?.focus({ preventScroll: true })
+  }, [expanded])
 
   useEffect(() => {
     if (!expanded) return

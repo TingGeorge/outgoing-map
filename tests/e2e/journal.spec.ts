@@ -1434,3 +1434,83 @@ test('a tall portrait fits above the photo details after rotating the phone', as
   await dialog.getByLabel('照片說明').fill('山頂的風景')
   await expect(dialog.getByLabel('照片說明')).toHaveValue('山頂的風景')
 })
+
+test.describe('the journal map keeps up', () => {
+  test.beforeEach(async ({ page }) => {
+    await useFakeKey(page)
+    await useOkTiles(page)
+  })
+
+  const startPin = (page: Page) =>
+    page.locator('section[aria-label="路線地圖"] .maplibregl-marker').first().evaluate((pin) => {
+      const { x } = pin.getBoundingClientRect()
+      return Math.round(x)
+    })
+
+  test('a map the user moved stays there when the window height changes', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+    await page.getByRole('button', { name: '放大地圖' }).click()
+    await expect(mapPins(page).first()).toBeVisible({ timeout: 15_000 })
+    await page.waitForTimeout(300)
+    const { width, height } = page.viewportSize()!
+
+    await page.mouse.move(width / 2, height * 0.8)
+    await page.mouse.down()
+    await page.mouse.move(width / 2 - 120, height * 0.8, { steps: 8 })
+    await page.waitForTimeout(200)
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const moved = await startPin(page)
+
+    await page.setViewportSize({ width, height: height - 56 })
+    await page.waitForTimeout(500)
+    expect(Math.abs((await startPin(page)) - moved)).toBeLessThan(5)
+  })
+
+  test('focus follows the map button, and the page behind an enlarged map is out of reach', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+
+    await page.getByRole('button', { name: '放大地圖' }).click()
+    await expect(page.getByRole('button', { name: '縮小地圖' })).toBeFocused()
+    await expect(page.locator('[inert]').getByRole('button', { name: '修改名稱' })).toHaveCount(1)
+
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '放大地圖' })).toBeFocused()
+    await expect(page.locator('[inert]')).toHaveCount(0)
+  })
+
+  test('focus returns to the map pin after its caption was edited', async ({ page }) => {
+    const id = await seed(page)
+    await openTrip(page, id)
+    await expect(mapPins(page).first()).toBeVisible({ timeout: 15_000 })
+
+    await mapPins(page).first().focus()
+    await page.keyboard.press('Enter')
+    await viewer(page).getByLabel('照片說明').fill('新的說明')
+    await expect(viewer(page).getByText('已儲存')).toBeVisible()
+    await page.getByRole('button', { name: '關閉照片' }).click()
+
+    await expect(page.locator('.maplibregl-marker[aria-label="打開照片：新的說明"]')).toBeFocused()
+  })
+
+  test('the network message goes away once map tiles arrive', async ({ page }) => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+    let online = false
+    await page.unroute('https://tile.thunderforest.com/**')
+    await page.route('https://tile.thunderforest.com/**', (route) =>
+      online ? route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: png }) : route.abort(),
+    )
+
+    const id = await seed(page)
+    await openTrip(page, id)
+    await expect(page.getByText('地圖需要網路')).toBeVisible({ timeout: 20_000 })
+
+    online = true
+    await page.getByRole('button', { name: '放大地圖' }).click()
+    await page.mouse.move(300, 300)
+    await page.mouse.wheel(0, 600)
+    await expect(page.getByText('地圖需要網路')).toHaveCount(0, { timeout: 10_000 })
+  })
+})
