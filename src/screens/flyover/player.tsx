@@ -561,7 +561,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const deliverVideo = async (file: File, share: boolean) => {
     if (share) {
       try {
-        await navigator.share({ files: [file], title: data?.trip.title.slice(0, 80) })
+        // No title: the iPhone would save it next to the video as a second file, text.txt.
+        await navigator.share({ files: [file] })
         setVideo(null)
         return
       } catch (e) {
