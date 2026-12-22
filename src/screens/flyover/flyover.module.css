@@ -433,7 +433,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: var(--shot-ratio);
-  min-height: 48px;
+  min-height: 40px;
   background: transparent;
 }
 
@@ -446,17 +446,19 @@
 
 .pop figcaption {
   flex: none;
-  /* With very large text on a small phone, the photo keeps its 48px and the words give way. */
-  max-height: max(0px, var(--photo-room) - 66px);
-  overflow: hidden;
   padding: 0 2px;
   line-height: 1.45;
   text-align: center;
   text-wrap: balance;
 }
 
+/* With very large text on a small phone, the words shrink so that the photo stays visible. */
+.pop figcaption > span {
+  font-size: min(var(--text-xs), var(--photo-room) * 0.12);
+}
+
 .pop figcaption > span:first-child:not(:only-child) {
-  font-size: var(--text-sm);
+  font-size: min(var(--text-sm), var(--photo-room) * 0.14);
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
