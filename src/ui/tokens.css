@@ -69,6 +69,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
+  --keyboard: 0px;
+  --view-top: 0px;
+
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --press-duration: 120ms;
 }
