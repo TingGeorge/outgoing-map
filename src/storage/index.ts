@@ -35,6 +35,8 @@ const MSG = {
   badPhoto: '匯出檔裡有照片無法讀取',
   code: 'App 的一部分沒有下載成功，請連上網路後重新載入',
   tooBig: '這個匯出檔太大，無法匯入',
+  packTooBig: '全部回憶加起來超過 4 GB，沒辦法放進同一個檔案，請改成一篇一篇匯出。',
+  repacked: '這個打包檔被重新壓縮過。請先解開，再一次選取裡面全部的 .hiking.zip 檔。',
 }
 
 export const TEXT_LIMITS = { title: 80, diary: 100_000, caption: 2_000, fileName: 255 }
@@ -555,6 +557,63 @@ export async function exportTrip(id: Id): Promise<Blob> {
   })
 }
 
+export interface TripFailure {
+  name: string
+  reason: string
+}
+
+const TRIP_FILE = '.hiking.zip'
+const PACK_CHUNK = 8 * 1024 * 1024
+
+// The sizes and positions in a zip are 32-bit numbers.
+const PACK_BYTES = 0xffffffff
+
+export async function packTrips(
+  nameOf: (trip: Trip) => string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ blob: Blob; packed: number; failed: TripFailure[] }> {
+  const { Zip, ZipPassThrough } = await loadZip()
+  const trips = await listTrips()
+  const failed: TripFailure[] = []
+
+  const chunks: Blob[] = []
+  let size = 0
+  const zip = new Zip((err, bytes) => {
+    if (err) throw err
+    size += bytes.byteLength
+    if (size > PACK_BYTES) throw new Error(MSG.packTooBig)
+    chunks.push(new Blob([bytes]))
+  })
+
+  onProgress?.(0, trips.length)
+
+  for (const [i, trip] of trips.entries()) {
+    let archive: Blob | null = null
+
+    try {
+      archive = await exportTrip(trip.id)
+    } catch (e) {
+      failed.push({ name: trip.title, reason: toError(e).message })
+    }
+
+    if (archive) {
+      // Stored as it is, so an import can cut one trip out of the file without reading the rest into memory.
+      const entry = new ZipPassThrough(`${String(i + 1).padStart(3, '0')}-${nameOf(trip)}`)
+      zip.add(entry)
+
+      for (let at = 0; at < archive.size; at += PACK_CHUNK) {
+        const bytes = await archive.slice(at, at + PACK_CHUNK).arrayBuffer()
+        entry.push(new Uint8Array(bytes), at + PACK_CHUNK >= archive.size)
+      }
+    }
+
+    onProgress?.(i + 1, trips.length)
+  }
+
+  zip.end()
+  return { blob: new Blob(chunks, { type: 'application/zip' }), packed: trips.length - failed.length, failed }
+}
+
 interface ImportedPhoto {
   id: string
   file: string
@@ -659,11 +718,15 @@ function readManifest(raw: Uint8Array | undefined, strFromU8: (data: Uint8Array)
 // ponytail: one push can inflate up to ~1032x its chunk (~16 MB) before the byte counter sees it; a smaller chunk tightens that at the cost of per-push overhead.
 const INFLATE_CHUNK = 16 * 1024
 
-interface ZipEntry {
+interface ZipRecord {
   name: string
   method: number
   size: number
   originalSize: number
+  header: number
+}
+
+interface ZipEntry extends Omit<ZipRecord, 'header'> {
   start: number
 }
 
@@ -696,31 +759,13 @@ function unzipLimited(zip: Awaited<ReturnType<typeof loadZip>>, bytes: Uint8Arra
 // a photo ends by looking for a zip signature, and photo bytes can contain one. The directory at the end has the sizes.
 function readZipDirectory(bytes: Uint8Array): ZipEntry[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-
-  // The closing record is 22 bytes, plus a comment of at most 65,535.
-  const earliest = Math.max(0, bytes.length - 22 - 0xffff)
-  let end = bytes.length - 22
-  while (end >= earliest && view.getUint32(end, true) !== 0x06054b50) end--
-  if (end < earliest) notArchive()
-
-  const count = view.getUint16(end + 10, true)
+  const { count, start: directory } = readZipEnd(bytes)
   if (count > IMPORT_LIMITS.entries) throw new Error(MSG.tooBig)
 
   const entries: ZipEntry[] = []
   let total = 0
-  let at = view.getUint32(end + 16, true)
 
-  for (let i = 0; i < count; i++) {
-    if (view.getUint32(at, true) !== 0x02014b50) notArchive()
-
-    const nameLength = view.getUint16(at + 28, true)
-    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength))
-    const method = view.getUint16(at + 10, true)
-    const size = view.getUint32(at + 20, true)
-    const originalSize = view.getUint32(at + 24, true)
-    const header = view.getUint32(at + 42, true)
-    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
-
+  for (const { name, method, size, originalSize, header } of readZipRecords(bytes, directory, count)) {
     if (!wanted(name)) continue
 
     const larger = Math.max(size, originalSize)
@@ -733,6 +778,41 @@ function readZipDirectory(bytes: Uint8Array): ZipEntry[] {
   }
 
   return entries
+}
+
+// The closing record is 22 bytes, plus a comment of at most 65,535.
+const ZIP_END_BYTES = 22 + 0xffff
+
+function readZipEnd(bytes: Uint8Array): { count: number; start: number } {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const earliest = Math.max(0, bytes.length - ZIP_END_BYTES)
+
+  let end = bytes.length - 22
+  while (end >= earliest && view.getUint32(end, true) !== 0x06054b50) end--
+  if (end < earliest) notArchive()
+
+  return { count: view.getUint16(end + 10, true), start: view.getUint32(end + 16, true) }
+}
+
+function* readZipRecords(bytes: Uint8Array, start: number, count: number): Generator<ZipRecord> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let at = start
+
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== 0x02014b50) notArchive()
+
+    const nameLength = view.getUint16(at + 28, true)
+
+    yield {
+      name: new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)),
+      method: view.getUint16(at + 10, true),
+      size: view.getUint32(at + 20, true),
+      originalSize: view.getUint32(at + 24, true),
+      header: view.getUint32(at + 42, true),
+    }
+
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+  }
 }
 
 function inflateLimited(zip: Awaited<ReturnType<typeof loadZip>>, packed: Uint8Array, limit: number): Uint8Array<ArrayBuffer> {
@@ -766,18 +846,106 @@ export async function importTrip(file: Blob): Promise<Trip> {
   imports++
 
   try {
-    return await quietOnUnload(importArchive(file))
+    const archive = await quietOnUnload(readArchive(file))
+    return await quietOnUnload(saveArchive(archive))
   } finally {
     imports--
   }
 }
 
-async function importArchive(file: Blob): Promise<Trip> {
+export interface ImportResult {
+  imported: number
+  existing: number
+  failed: TripFailure[]
+}
+
+// Takes packs, exports of single trips, or both. Trips that were here before are skipped, and keep what was written here.
+export async function importTrips(
+  files: File[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<ImportResult> {
+  imports++
+
+  try {
+    // An import gives a new id but keeps the creation time, so that is what tells whether a trip is already here.
+    const here = new Set((await listTrips()).map((trip) => trip.createdAt))
+    const result: ImportResult = { imported: 0, existing: 0, failed: [] }
+
+    const trips: File[] = []
+    for (const file of files) {
+      try {
+        trips.push(...(await unpackTrips(file)))
+      } catch (e) {
+        result.failed.push({ name: file.name, reason: toError(e).message })
+      }
+    }
+
+    onProgress?.(0, trips.length)
+
+    for (const [i, file] of trips.entries()) {
+      try {
+        const archive = await quietOnUnload(readArchive(file))
+        const { createdAt } = archive.manifest
+
+        if (createdAt !== null && here.has(createdAt)) {
+          result.existing++
+        } else {
+          await quietOnUnload(saveArchive(archive))
+          result.imported++
+        }
+      } catch (e) {
+        result.failed.push({ name: file.name, reason: toError(e).message })
+      }
+
+      onProgress?.(i + 1, trips.length)
+    }
+
+    return result
+  } finally {
+    imports--
+  }
+}
+
+// The trips inside a file from packTrips, or the file itself when it is the export of a single trip.
+export async function unpackTrips(file: File): Promise<File[]> {
+  const bytesFrom = async (start: number, end?: number) => new Uint8Array(await file.slice(start, end).arrayBuffer())
+
+  try {
+    const { count, start } = readZipEnd(await bytesFrom(Math.max(0, file.size - ZIP_END_BYTES)))
+    const records = [...readZipRecords(await bytesFrom(start), 0, count)]
+    const trips = records.filter((r) => r.name.endsWith(TRIP_FILE) && !r.name.startsWith('__MACOSX/'))
+    if (trips.length === 0) return [file]
+
+    if (trips.some((r) => r.method !== STORED)) throw new Error(MSG.repacked)
+
+    return await Promise.all(
+      trips.map(async ({ name, header, size }) => {
+        const local = new DataView((await bytesFrom(header, header + 30)).buffer)
+        const from = header + 30 + local.getUint16(26, true) + local.getUint16(28, true)
+
+        return new File([file.slice(from, from + size)], name.split('/').at(-1)!)
+      }),
+    )
+  } catch (e) {
+    if (e instanceof Error && e.message === MSG.repacked) throw e
+    notArchive()
+  }
+}
+
+interface Archive {
+  manifest: Imported
+  entries: Record<string, Uint8Array<ArrayBuffer>>
+}
+
+async function readArchive(file: Blob): Promise<Archive> {
   const zip = await loadZip()
   if (file.size > IMPORT_LIMITS.archiveBytes) throw new Error(MSG.tooBig)
 
   const entries = unzipLimited(zip, new Uint8Array(await file.arrayBuffer()))
-  const m = readManifest(entries['manifest.json'], zip.strFromU8)
+  return { manifest: readManifest(entries['manifest.json'], zip.strFromU8), entries }
+}
+
+async function saveArchive({ manifest: m, entries }: Archive): Promise<Trip> {
   const now = Date.now()
   const tripId = crypto.randomUUID()
 

@@ -15,6 +15,7 @@ import s from './ui.module.css'
 export { PhotoPreview } from './PhotoPreview'
 export * from './icons'
 export * from './format'
+export { saveFile, saveHint } from './save-file'
 export { toast, type ToastTone } from './toast'
 
 function cx(...names: (string | false | null | undefined)[]) {

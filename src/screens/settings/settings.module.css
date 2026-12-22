@@ -79,6 +79,19 @@ section.section > div {
   margin-top: calc(var(--space-3) * -1);
 }
 
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.result ul {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .ok {
   color: var(--color-leaf);
   font-weight: 700;
