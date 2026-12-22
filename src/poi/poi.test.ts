@@ -191,6 +191,10 @@ describe('real data', () => {
     expect(wide.some((h) => h.poi.kind === 'trailhead' && h.poi.name.includes('登山口') && h.routeDistanceM === 0)).toBe(true)
   })
 
+  test('every place name has Chinese in it', () => {
+    expect(real.name.filter((name: string) => !/\p{Script=Han}/u.test(name))).toEqual([])
+  })
+
   test('20,000-point route against the full dataset is fast', async () => {
     serve(real)
     const { poisAlongRoute } = await fresh()

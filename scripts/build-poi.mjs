@@ -26,10 +26,12 @@ const generic = (name) => {
   return GENERIC.has(n) || GENERIC.has(stem) || /^[\d.,]+ ?(k|m|km)?$/.test(n) || /^(?=.*\d)[\da-f-]+$/.test(n) || /^[\p{P}\p{S} ]*$/u.test(n)
 }
 
+const hasChinese = (name) => /\p{Script=Han}/u.test(name)
+
 const sql = `select id, name, kind, lat, lon, ele from poi
   where kind != 'other_hiking' and trim(name) != '' order by lat, lon, id`
 const all = JSON.parse(execFileSync('sqlite3', ['-json', 'data/poi.sqlite', sql], { maxBuffer: 1 << 28 }))
-const rows = all.filter((r) => !generic(r.name))
+const rows = all.filter((r) => hasChinese(r.name) && !generic(r.name))
 
 const lat = rows.map((r) => Math.round(r.lat * 1e5))
 const lon = rows.map((r) => Math.round(r.lon * 1e5))
@@ -48,4 +50,4 @@ if (out.kind.includes(-1)) throw new Error('unknown kind')
 
 mkdirSync('public', { recursive: true })
 writeFileSync('public/poi.json', JSON.stringify(out))
-console.log(`wrote public/poi.json: ${rows.length} pois, ${all.length - rows.length} generic names dropped`)
+console.log(`wrote public/poi.json: ${rows.length} pois, ${all.length - rows.length} generic or non-Chinese names dropped`)
