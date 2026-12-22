@@ -2,7 +2,7 @@ import { ArrowUpDown, MountainSnow, Play, Plus, Search, Settings } from 'lucide-
 import { useEffect, useState } from 'react'
 import { InstallHint, isIOS, isStandalone, requestPersistentStorage } from '../../pwa'
 import { href, navigate } from '../../router'
-import { listTrips } from '../../storage'
+import { TRIPS_CHANGED, listTrips } from '../../storage'
 import type { Trip } from '../../types'
 import {
   Button, IconButton, Notice, PhotoPreview, Screen, Spinner, formatDate, formatDateRange, formatKm, formatMetres,
@@ -179,8 +179,10 @@ export function HomeScreen() {
       setAttempt(n => n + 1)
     }
     document.addEventListener('visibilitychange', refresh)
+    addEventListener(TRIPS_CHANGED, refresh)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
+      removeEventListener(TRIPS_CHANGED, refresh)
     }
   }, [])
 
