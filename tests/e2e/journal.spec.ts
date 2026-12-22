@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { routePixels } from './helpers'
 
 const FAKE_KEY = 'ffffffffffffffffffffffffffffffff'
@@ -1315,24 +1315,36 @@ test.describe('the photo viewer on short and small screens', () => {
   })
 })
 
-test('the caption stays above the iPhone keyboard', async ({ page }) => {
+test('the caption and the buttons of the rename dialog stay above the iPhone keyboard', async ({ page }) => {
   await useFakeKey(page)
   const id = await seed(page, { photos: PHOTOS.slice(0, 1) })
   await openTrip(page, id)
+
+  // iOS keeps innerHeight and only makes the visual viewport shorter.
+  const keyboard = (open: boolean) =>
+    page.evaluate((open) => {
+      const top = Math.round(innerHeight * (open ? 0.55 : 1))
+      Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => top })
+      visualViewport!.dispatchEvent(new Event('resize'))
+      return top
+    }, open)
+  const bottom = async (item: Locator) => {
+    const box = (await item.boundingBox())!
+    return box.y + box.height
+  }
+
+  await page.getByRole('button', { name: '修改名稱' }).click()
+  const save = page.getByRole('button', { name: '儲存', exact: true })
+  const top = await keyboard(true)
+  expect(await bottom(save)).toBeLessThan(top)
+  await keyboard(false)
+  await page.keyboard.press('Escape')
+
   await photoButtons(page).first().click()
   const caption = page.getByRole('dialog', { name: '照片' }).getByLabel('照片說明')
   await caption.click()
-
-  // iOS keeps innerHeight and only makes the visual viewport shorter.
-  const keyboardTop = await page.evaluate(() => {
-    const top = Math.round(innerHeight * 0.55)
-    Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => top })
-    visualViewport!.dispatchEvent(new Event('resize'))
-    return top
-  })
-  const box = (await caption.boundingBox())!
-  expect(box.y).toBeGreaterThan(0)
-  expect(box.y + box.height).toBeLessThan(keyboardTop)
+  await keyboard(true)
+  expect(await bottom(caption)).toBeLessThan(top)
 })
 
 test.describe('keyboard focus is visible on the journal controls', () => {

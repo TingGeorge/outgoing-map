@@ -315,6 +315,22 @@ let keyboardUser = false
 if (typeof window !== 'undefined') {
   addEventListener('keydown', () => (keyboardUser = true), true)
   addEventListener('pointerdown', () => (keyboardUser = false), true)
+
+  window.visualViewport?.addEventListener('resize', measureKeyboard)
+  window.visualViewport?.addEventListener('scroll', measureKeyboard)
+}
+
+const KEYBOARD_MIN_PX = 120
+
+// iOS lays the keyboard over the page instead of making it shorter. Dialogs use these two to stay above it.
+function measureKeyboard() {
+  const view = window.visualViewport!
+  const hidden = innerHeight - view.height
+  const open = view.scale === 1 && hidden > KEYBOARD_MIN_PX
+  const root = document.documentElement.style
+
+  root.setProperty('--keyboard', open ? `${hidden}px` : '0px')
+  root.setProperty('--view-top', open ? `${view.offsetTop}px` : '0px')
 }
 
 function Modal({ open, onClose, kind, labelledBy, label, children }: ModalProps) {

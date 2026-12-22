@@ -37,7 +37,6 @@ interface Props {
 
 const SWIPE_PX = 50
 const CAPTION_DEBOUNCE_MS = 800
-const KEYBOARD_MIN_PX = 120
 
 export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelect, onClose, reload }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -69,27 +68,6 @@ export function Viewer({ route, photos, notes, photoId, tripId, coverId, onSelec
     if (dialog && !dialog.open) {
       dialog.showModal()
       dialog.focus()
-    }
-  }, [])
-
-  // iOS lays the keyboard over the page instead of making it shorter, so lift the panel above it.
-  useEffect(() => {
-    const view = window.visualViewport
-    const dialog = ref.current
-    if (!view || !dialog) return
-
-    const fit = () => {
-      const hidden = innerHeight - view.height
-      const keyboard = view.scale === 1 && hidden > KEYBOARD_MIN_PX
-      dialog.style.top = keyboard ? `${view.offsetTop}px` : ''
-      dialog.style.setProperty('--keyboard', keyboard ? `${hidden}px` : '0px')
-    }
-
-    view.addEventListener('resize', fit)
-    view.addEventListener('scroll', fit)
-    return () => {
-      view.removeEventListener('resize', fit)
-      view.removeEventListener('scroll', fit)
     }
   }, [])
 
