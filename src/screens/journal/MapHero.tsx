@@ -33,6 +33,7 @@ interface Props {
 const ROUTE_SOURCE = 'route'
 
 const LOCALE = {
+  'Map.Title': '地圖',
   'CooperativeGesturesHandler.WindowsHelpText': '按住 Ctrl 再捲動，就能縮放地圖',
   'CooperativeGesturesHandler.MacHelpText': '按住 ⌘ 再捲動，就能縮放地圖',
   'CooperativeGesturesHandler.MobileHelpText': '用兩指移動地圖，或按放大鈕',

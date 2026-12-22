@@ -672,6 +672,7 @@ export function startFlight(
         container,
         style: flyoverStyle(),
         attributionControl: false,
+        locale: { 'Map.Title': '立體地圖' },
         trackResize: false,
         pixelRatio: screenRatio,
         maxPitch: 72,
