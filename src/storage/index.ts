@@ -656,72 +656,103 @@ function readManifest(raw: Uint8Array | undefined, strFromU8: (data: Uint8Array)
 // ponytail: one push can inflate up to ~1032x its chunk (~16 MB) before the byte counter sees it; a smaller chunk tightens that at the cost of per-push overhead.
 const INFLATE_CHUNK = 16 * 1024
 
-function unzipLimited(zip: Awaited<ReturnType<typeof loadZip>>, bytes: Uint8Array): Record<string, Uint8Array<ArrayBuffer>> {
-  const wanted = (name: string) => name === 'manifest.json' || PHOTO_ENTRY.test(name)
-  const out: Record<string, Uint8Array<ArrayBuffer>> = {}
-  let count = 0
-  let total = 0
-  let failure = ''
+interface ZipEntry {
+  name: string
+  method: number
+  size: number
+  originalSize: number
+  start: number
+}
 
-  const tooBig = () => {
-    throw new Error(MSG.tooBig)
-  }
+const STORED = 0
+const DEFLATED = 8
+
+const wanted = (name: string) => name === 'manifest.json' || PHOTO_ENTRY.test(name)
+
+function unzipLimited(zip: Awaited<ReturnType<typeof loadZip>>, bytes: Uint8Array): Record<string, Uint8Array<ArrayBuffer>> {
+  const out: Record<string, Uint8Array<ArrayBuffer>> = {}
 
   try {
-    zip.unzipSync(bytes, {
-      filter({ name, size, originalSize }) {
-        if (++count > IMPORT_LIMITS.entries) tooBig()
-        if (!wanted(name)) return false
+    for (const entry of readZipDirectory(bytes)) {
+      const packed = bytes.subarray(entry.start, entry.start + entry.size)
+      if (packed.length !== entry.size) notArchive()
 
-        const entry = Math.max(size, originalSize)
-        total += entry
-        if (entry > IMPORT_LIMITS.entryBytes || total > IMPORT_LIMITS.totalBytes) tooBig()
-        return false
-      },
-    })
-
-    count = 0
-    total = 0
-
-    const unzip = new zip.Unzip((file) => {
-      if (++count > IMPORT_LIMITS.entries) failure = MSG.tooBig
-      if (failure || !wanted(file.name)) return
-
-      const limit = Math.min(file.originalSize ?? Infinity, IMPORT_LIMITS.entryBytes)
-      const chunks: Uint8Array[] = []
-      let size = 0
-
-      file.ondata = (err, data, final) => {
-        if (failure) return
-        if (err) failure = 'bad'
-        else if ((size += data.length) > limit || (total += data.length) > IMPORT_LIMITS.totalBytes) failure = MSG.tooBig
-        if (failure) return file.terminate()
-
-        chunks.push(data)
-        if (!final) return
-
-        const joined = new Uint8Array(size)
-        let at = 0
-        for (const c of chunks) joined.set(c, (at += c.length) - c.length)
-        out[file.name] = joined
-      }
-
-      file.start()
-    })
-
-    unzip.register(zip.UnzipInflate)
-
-    for (let at = 0; at < bytes.length && !failure; at += INFLATE_CHUNK) {
-      unzip.push(bytes.subarray(at, at + INFLATE_CHUNK), at + INFLATE_CHUNK >= bytes.length)
+      if (entry.method === STORED) out[entry.name] = packed.slice()
+      else if (entry.method === DEFLATED) out[entry.name] = inflateLimited(zip, packed, entry.originalSize)
+      else notArchive()
     }
   } catch (e) {
     if (e instanceof Error && e.message === MSG.tooBig) throw e
     notArchive()
   }
 
-  if (failure === MSG.tooBig) tooBig()
-  if (failure) notArchive()
   return out
+}
+
+// Our export leaves sizes out of the header in front of each photo, so a reader that walks the file has to guess where
+// a photo ends by looking for a zip signature, and photo bytes can contain one. The directory at the end has the sizes.
+function readZipDirectory(bytes: Uint8Array): ZipEntry[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+  // The closing record is 22 bytes, plus a comment of at most 65,535.
+  const earliest = Math.max(0, bytes.length - 22 - 0xffff)
+  let end = bytes.length - 22
+  while (end >= earliest && view.getUint32(end, true) !== 0x06054b50) end--
+  if (end < earliest) notArchive()
+
+  const count = view.getUint16(end + 10, true)
+  if (count > IMPORT_LIMITS.entries) throw new Error(MSG.tooBig)
+
+  const entries: ZipEntry[] = []
+  let total = 0
+  let at = view.getUint32(end + 16, true)
+
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== 0x02014b50) notArchive()
+
+    const nameLength = view.getUint16(at + 28, true)
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength))
+    const method = view.getUint16(at + 10, true)
+    const size = view.getUint32(at + 20, true)
+    const originalSize = view.getUint32(at + 24, true)
+    const header = view.getUint32(at + 42, true)
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+
+    if (!wanted(name)) continue
+
+    const larger = Math.max(size, originalSize)
+    total += larger
+    if (larger > IMPORT_LIMITS.entryBytes || total > IMPORT_LIMITS.totalBytes) throw new Error(MSG.tooBig)
+
+    if (view.getUint32(header, true) !== 0x04034b50) notArchive()
+    const start = header + 30 + view.getUint16(header + 26, true) + view.getUint16(header + 28, true)
+    entries.push({ name, method, size, originalSize, start })
+  }
+
+  return entries
+}
+
+function inflateLimited(zip: Awaited<ReturnType<typeof loadZip>>, packed: Uint8Array, limit: number): Uint8Array<ArrayBuffer> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+
+  const inflate = new zip.Inflate((data) => {
+    size += data.length
+    if (size > limit) throw new Error(MSG.tooBig)
+    chunks.push(data)
+  })
+
+  for (let at = 0; at < packed.length; at += INFLATE_CHUNK) {
+    inflate.push(packed.subarray(at, at + INFLATE_CHUNK), at + INFLATE_CHUNK >= packed.length)
+  }
+
+  const joined = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    joined.set(chunk, at)
+    at += chunk.length
+  }
+  return joined
 }
 
 export function importTrip(file: Blob): Promise<Trip> {
