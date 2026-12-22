@@ -433,7 +433,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: var(--shot-ratio);
-  min-height: 0;
+  min-height: 40px;
   background: transparent;
 }
 
@@ -452,8 +452,13 @@
   text-wrap: balance;
 }
 
+/* With very large text on a small phone, the words shrink so that the photo stays visible. */
+.pop figcaption > span {
+  font-size: min(var(--text-xs), var(--photo-room) * 0.12);
+}
+
 .pop figcaption > span:first-child:not(:only-child) {
-  font-size: var(--text-sm);
+  font-size: min(var(--text-sm), var(--photo-room) * 0.14);
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
