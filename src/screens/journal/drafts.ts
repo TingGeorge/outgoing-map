@@ -107,7 +107,14 @@ export async function applyDrafts(trip: Trip, photos: Photo[]): Promise<boolean>
   return changed
 }
 
-export function useAutosave(where: Where, stored: string, save: (text: string) => Promise<unknown>, delayMs: number) {
+interface Saving {
+  save: (text: string) => Promise<unknown>
+  // Reads what is stored now. Without it, text written in another tab is not noticed.
+  read?: () => Promise<string | undefined>
+  delayMs: number
+}
+
+export function useAutosave(where: Where, stored: string, { save, read, delayMs }: Saving) {
   const [initial] = useState(() => ({ base: fingerprint(stored), text: pendingDraft(where, stored) ?? stored }))
   const [text, setText] = useState(initial.text)
   const [status, setStatus] = useState<SaveStatus>(initial.text === stored ? 'idle' : 'dirty')
@@ -121,6 +128,9 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
   const saveRef = useRef(save)
   saveRef.current = save
 
+  const readRef = useRef(read)
+  readRef.current = read
+
   const whereRef = useRef(where)
   whereRef.current = where
 
@@ -128,7 +138,7 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
     clearTimeout(timer.current)
 
     chain.current = chain.current.then(async () => {
-      const value = latest.current
+      let value = latest.current
       if (value === saved.current) {
         dropDraft(whereRef.current, value)
         setStatus(state => state === 'dirty' || state === 'error' ? 'saved' : state)
@@ -138,6 +148,16 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
       setStatus('saving')
 
       try {
+        const current = await readRef.current?.()
+
+        // Another tab saved its own text since this one last read it. Keep both.
+        if (current && current !== saved.current && current !== value) {
+          value = `${current}\n\n${latest.current}`
+          latest.current = value
+          setText(value)
+          writeDraft(whereRef.current, value, fingerprint(current))
+        }
+
         await saveRef.current(value)
         saved.current = value
         base.current = fingerprint(value)
@@ -172,6 +192,34 @@ export function useAutosave(where: Where, stored: string, save: (text: string) =
       void flush()
     }
   }, [flush])
+
+  // Coming back to this tab: show what another tab saved in the meantime, before anything is typed over it.
+  useEffect(() => {
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden') return
+
+      try {
+        const current = await readRef.current?.()
+        if (current === undefined || current === saved.current || latest.current !== saved.current) return
+
+        latest.current = current
+        saved.current = current
+        base.current = fingerprint(current)
+        setText(current)
+        setStatus('idle')
+      } catch {
+        // Saving reads again and reports the problem.
+      }
+    }
+
+    addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+
+    return () => {
+      removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   const change = (value: string) => {
     latest.current = value

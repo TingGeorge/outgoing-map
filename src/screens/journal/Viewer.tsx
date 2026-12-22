@@ -289,7 +289,7 @@ function Caption({ photo, reload }: { photo: Photo; reload: () => Promise<void> 
     [photo.id, reload],
   )
 
-  const { text, status: state, change, flush } = useAutosave({ trip: photo.tripId, photo: photo.id }, photo.caption, save, CAPTION_DEBOUNCE_MS)
+  const { text, status: state, change, flush } = useAutosave({ trip: photo.tripId, photo: photo.id }, photo.caption, { save, delayMs: CAPTION_DEBOUNCE_MS })
 
   return (
     <div className={s.captionField}>

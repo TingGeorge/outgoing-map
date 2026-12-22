@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { mapContainer } from '../../map/maplibre'
 import { NLSC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from '../../map/sources'
-import { goBack } from '../../router'
+import { goBack, guardBack } from '../../router'
 import { getPhotoUrl } from '../../storage'
 import {
   Button,
   CloseIcon,
+  ConfirmDialog,
   Dialog,
   DownloadIcon,
   IconButton,
@@ -167,20 +168,29 @@ function usePhotoUrl(id: string) {
 
 function Lightbox({ photo, onClose }: { photo: Photo; onClose: () => void }) {
   const url = usePhotoUrl(photo.id)
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
-    closeRef.current?.focus()
+    if (ref.current && !ref.current.open) ref.current.showModal()
   }, [])
 
   return (
-    <div className={s.lightbox} role="dialog" aria-modal="true" aria-label="照片" onClick={onClose}>
+    <dialog
+      ref={ref}
+      className={s.lightbox}
+      aria-label="照片"
+      onClick={onClose}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+    >
       {url && <img src={url} alt={photo.caption || '沿途的照片'} />}
       {photo.caption && <p className={s.lightboxCaption}>{photo.caption}</p>}
-      <button ref={closeRef} type="button" className={s.lightboxClose} aria-label="關閉照片" onClick={onClose}>
+      <button type="button" className={s.lightboxClose} aria-label="關閉照片" onClick={onClose}>
         <CloseIcon size={20} />
       </button>
-    </div>
+    </dialog>
   )
 }
 
@@ -195,6 +205,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const [enlarged, setEnlarged] = useState(false)
   const [speed, setSpeed] = useState<Speed>(1)
   const [video, setVideo] = useState<Video>(null)
+  const [discarding, setDiscarding] = useState(false)
 
   const mapRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -204,7 +215,7 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
   const eleRef = useRef<HTMLSpanElement>(null)
   const sliderRef = useRef<HTMLDivElement>(null)
   const clipRef = useRef<SVGRectElement>(null)
-  const knobRef = useRef<SVGCircleElement>(null)
+  const knobRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   const leaderRef = useRef<SVGPathElement>(null)
   const engine = useRef<Flight | null>(null)
@@ -305,8 +316,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         } else if (x !== last.x) {
           last.x = x
           clipRef.current?.setAttribute('width', String(x))
-          knobRef.current?.setAttribute('cx', String(x))
-          knobRef.current?.setAttribute('cy', String(shape.ys[Math.round(x)]!.toFixed(1)))
+          knobRef.current?.style.setProperty('--x', String(x / W))
+          knobRef.current?.style.setProperty('--y', String(shape.ys[Math.round(x)]! / H))
         }
 
         const percent = Math.round(info.fraction * 100)
@@ -422,6 +433,27 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
     }
   }, [recordingNow])
 
+  // Back closes what is on top first: the enlarged photo, the recording, then the finished video.
+  const backLayer = enlarged || recordingNow || video?.phase === 'done'
+  const onBack = useRef(() => {})
+  onBack.current = () => {
+    if (enlarged) setEnlarged(false)
+    else if (recordingNow) stopVideo('已取消錄影。')
+    else setDiscarding(!discarding)
+  }
+
+  useLayoutEffect(() => {
+    if (!backLayer) return
+    const release = guardBack(() => onBack.current())
+    return () => release()
+  }, [backLayer])
+
+  const wasEnlarged = useRef(false)
+  useEffect(() => {
+    if (wasEnlarged.current && !enlarged) popRef.current?.querySelector('button')?.focus()
+    wasEnlarged.current = enlarged
+  }, [enlarged])
+
   const videoUrl = video?.phase === 'done' ? video.url : null
   useEffect(() => {
     if (!videoUrl) return
@@ -456,11 +488,12 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
         return
       }
 
-      if (enlarged || video || phase !== 'ready') return
+      // Alt or Cmd with an arrow is the browser's own Back and Forward.
+      if (enlarged || video || phase !== 'ready' || e.altKey || e.metaKey || e.ctrlKey) return
 
       if (e.key === ' ' && !onControl) {
         e.preventDefault()
-        engine.current?.toggle()
+        if (!e.repeat) engine.current?.toggle()
       } else if (e.key === 'ArrowLeft' && !target.closest('[role="slider"]')) {
         e.preventDefault()
         engine.current?.prev()
@@ -657,8 +690,8 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
                 <path d={shape.area} className={s.areaDone} />
                 <path d={shape.line} className={s.lineDone} vectorEffect="non-scaling-stroke" />
               </g>
-              <circle ref={knobRef} cx="0" cy={shape.ys[0]} r="6" className={s.knob} vectorEffect="non-scaling-stroke" />
             </svg>
+            <span ref={knobRef} className={s.knob} style={{ '--x': 0, '--y': shape.ys[0]! / H } as CSSProperties} aria-hidden="true" />
           </div>
 
           <div className={s.controls}>
@@ -756,11 +789,11 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
       {video?.phase === 'done' && (
         <Dialog
           open
-          onClose={() => setVideo(null)}
+          onClose={() => setDiscarding(true)}
           title="影片做好了"
           actions={
             <>
-              <Button variant="ghost" onClick={() => setVideo(null)}>
+              <Button variant="ghost" onClick={() => setDiscarding(true)}>
                 關閉
               </Button>
               {video.share && (
@@ -784,6 +817,20 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
           </p>
         </Dialog>
       )}
+
+      <ConfirmDialog
+        open={discarding}
+        danger
+        title="不保留這段影片？"
+        message="影片還沒有存下來，關閉後要重新錄一次。"
+        confirmLabel="不保留"
+        cancelLabel="回去"
+        onConfirm={() => {
+          setDiscarding(false)
+          setVideo(null)
+        }}
+        onCancel={() => setDiscarding(false)}
+      />
 
       {phase === 'loading' && (
         <div className={s.veil}>

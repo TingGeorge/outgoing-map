@@ -441,3 +441,43 @@ for (const [record, expected] of [
     await expect(page.locator('.maplibregl-marker[class*="_stop_"]')).toHaveCount(record === 'timed' ? 1 : 0)
   })
 }
+
+test('when storage runs out partway, the result says how many photos are missing', async ({ page }) => {
+  await page.goto('./#/new')
+  await gpxInput(page).setInputFiles(fixture('hehuan-north.gpx'))
+  await photoInput(page).setInputFiles(PHOTOS)
+  await expect(page.getByRole('button', { name: '建立回憶' })).toBeEnabled()
+
+  await page.evaluate(() => {
+    let saved = 0
+    for (const method of ['add', 'put'] as const) {
+      const write = IDBObjectStore.prototype[method]
+      IDBObjectStore.prototype[method] = function (...args) {
+        if (this.name === 'blobs' && (args[0] as { size: string }).size === 'full' && ++saved > 2) {
+          throw new DOMException('full', 'QuotaExceededError')
+        }
+        return write.apply(this, args)
+      }
+    }
+  })
+  await page.getByRole('button', { name: '建立回憶' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: '只存到一部分' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('請刪除一些照片或回憶後再試。已經存下來的內容保留在這篇回憶裡，還有 2 張照片沒有加入。')
+})
+
+test('fixing the files clears an earlier error, and an unreadable GPX is explained in Chinese', async ({ page }) => {
+  await page.goto('./#/new')
+  await photoInput(page).setInputFiles({ name: 'bad.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') })
+  await page.getByRole('button', { name: '建立回憶' }).click()
+  await expect(page.getByText('沒有建立成功')).toBeVisible()
+
+  await page.getByRole('button', { name: '全部清除' }).click()
+  await expect(page.getByText('沒有建立成功')).toHaveCount(0)
+
+  await page.evaluate(() => {
+    Blob.prototype.text = () => Promise.reject(new DOMException('The requested file could not be read', 'NotReadableError'))
+  })
+  await gpxInput(page).setInputFiles(fixture('hehuan-north.gpx'))
+  await expect(page.getByRole('alert')).toContainText('hehuan-north.gpx：讀不到這個檔案。如果它在雲端，請先下載到這台裝置。請再選一次。')
+})

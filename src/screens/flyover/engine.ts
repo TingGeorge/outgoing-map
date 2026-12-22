@@ -215,6 +215,12 @@ export function startFlight(
     applyOnce = true
   }
 
+  // Leave the camera exactly where it is. A pending applyOnce would still jump to the target.
+  const hold = () => {
+    transition = null
+    applyOnce = false
+  }
+
   const frameHiker = () => {
     const h = map!.getContainer().clientHeight
     const insets = hooks.insets()
@@ -562,7 +568,7 @@ export function startFlight(
     pause() {
       readPlaybackClock(performance.now())
       playing = false
-      if (transition?.freeze) transition = null
+      if (transition?.freeze) hold()
     },
 
     toggle() {
@@ -723,7 +729,7 @@ export function startFlight(
     m.on('movestart', (e) => {
       if (e.originalEvent && isReady) {
         playing = false
-        transition = null
+        hold()
       }
     })
 

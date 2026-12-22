@@ -4,6 +4,14 @@ import type { EpochMs, ParsedGpx, TrackPoint } from '../types'
 const INVALID_GPX = '這個檔案不是有效的 GPX'
 const NO_POINTS = 'GPX 裡沒有任何定位點'
 
+// No walk on land is outside this range; apps use values such as -32768 for "unknown".
+const MIN_ELE_M = -500
+const MAX_ELE_M = 9000
+const NEAR_SEA_M = 50
+
+// A recorder without a clock yet writes 1970 or 1980. GPS recorders are newer than this.
+const EARLIEST_RECORDING = Date.UTC(1990, 0, 1)
+
 const otherFormat = (kind: string) => new Error(`這是 ${kind} 檔，請從登山 App 匯出 GPX 檔`)
 
 const OTHER_ROOTS: Record<string, string> = { kml: 'KML', TrainingCenterDatabase: 'TCX' }
@@ -41,12 +49,22 @@ export function parseGpx(xml: string): ParsedGpx {
     points.push(point)
   }
   if (points.length === 0) throw new Error(NO_POINTS)
+  dropPlaceholderZeros(points)
 
   const name = [root, child(root, 'metadata'), first(root, 'trk'), first(root, 'rte')]
-    .map((el) => el && child(el, 'name')?.textContent?.trim())
+    .map((el) => el && child(el, 'name')?.textContent?.replace(/\s+/g, ' ').trim())
     .find((n) => n)
 
   return { name: name ?? null, points }
+}
+
+// Some apps write 0 until the GPS has a height. A walk that really reaches the sea also has heights close to 0.
+function dropPlaceholderZeros(points: TrackPoint[]) {
+  let lowest = Infinity
+  for (const p of points) if (p.ele) lowest = Math.min(lowest, p.ele)
+  if (lowest === Infinity || lowest < NEAR_SEA_M) return
+
+  for (const p of points) if (p.ele === 0) p.ele = null
 }
 
 function toPoint(el: Element): TrackPoint | null {
@@ -62,7 +80,7 @@ function toPoint(el: Element): TrackPoint | null {
   return {
     lat,
     lon,
-    ele: Number.isFinite(ele) ? ele : null,
+    ele: ele >= MIN_ELE_M && ele <= MAX_ELE_M ? ele : null,
     time: timeText ? isoTimeToEpoch(timeText) : null,
   }
 }
@@ -84,7 +102,8 @@ const DATE_TIME = /^(\d{4})[:-](\d{2})[:-](\d{2})[T ](\d{2}):(\d{2}):(\d{2})(\.\
 
 function isoTimeToEpoch(text: string): EpochMs | null {
   const m = DATE_TIME.exec(text)
-  return m ? toEpoch(m, offsetMinutes(m[8] ?? 'Z')) : null
+  const time = m && toEpoch(m, offsetMinutes(m[8] ?? 'Z'))
+  return time !== null && time >= EARLIEST_RECORDING ? time : null
 }
 
 export function exifTimeToEpoch(dateTimeOriginal: string, offsetTimeOriginal?: string | null, subSeconds?: string | null): EpochMs | null {
