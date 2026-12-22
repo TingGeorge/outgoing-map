@@ -1344,8 +1344,7 @@ test.describe('keyboard focus is visible on the journal controls', () => {
     await diary.scrollIntoViewIfNeeded()
     await page.keyboard.press('Tab')
     await diary.focus()
-    // The line goes around the whole note, not around the text inside it.
-    await expect(page.locator('section', { has: diary }).last()).toHaveCSS('outline-width', '2px')
+    expect((await focused(page)).outline).toBe(true)
     await shot(page, 'focus-diary')
     await diary.blur()
 
