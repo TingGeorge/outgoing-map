@@ -760,9 +760,12 @@ body:has(.heroExpanded) {
   overflow-wrap: anywhere;
 }
 
-/* The iOS keyboard pushes the viewer up. The shadow keeps the journal from showing through below it. */
+/* The iOS keyboard pushes the viewer up. Without this the journal shows through below it. */
+body:has(.viewer textarea:focus) :is(.hero, .sheet) {
+  visibility: hidden;
+}
+
 .viewer {
-  box-shadow: 0 100vh 0 var(--color-white);
   width: 100%;
   max-width: none;
   height: 100%;
