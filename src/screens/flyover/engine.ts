@@ -77,6 +77,7 @@ export interface CaptureView {
 
 export interface Flight {
   playing(): boolean
+  tilesLoaded(): boolean
   setSpeed(speed: Speed): void
   restart(): void
   relayout(): void
@@ -503,6 +504,8 @@ export function startFlight(
   const screenRatio = Math.min(window.devicePixelRatio || 1, 2)
   const flight: Flight = {
     playing: () => playing,
+
+    tilesLoaded: () => map?.areTilesLoaded() ?? false,
 
     setSpeed(next) {
       readPlaybackClock(performance.now())

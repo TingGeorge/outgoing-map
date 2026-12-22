@@ -36,6 +36,7 @@ import s from './flyover.module.css'
 
 const W = 330
 const H = 56
+const START_WAIT_MS = 8000
 
 const FAILURE: Record<FailReason, { title: string; text: string }> = {
   webgl: { title: '這台裝置無法顯示立體畫面', text: '瀏覽器沒有開啟 WebGL，或這台裝置不支援。可以回到日誌看照片與平面地圖。' },
@@ -393,39 +394,48 @@ export function Player({ tripId, data }: { tripId: string; data: FlightData | nu
     f.restart()
     f.relayout()
 
-    recording.current = recordFlight(
-      f,
-      format,
-      {
-        title: data.trip.title,
-        subtitle: formatDateRange(data.trip.startAt, data.trip.endAt),
-        stops: data.stops.map((p) => ({
-          caption: p.caption,
-          meta: flightClock(p.takenAt, multiDay),
-          locationNote: p.locationNote,
-          url: async () => (await getPhotoUrl(p.id, 'full')) ?? getPhotoUrl(p.id, 'thumb'),
-        })),
-        attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],
-        status: (info) => `已走 ${formatKm(info.distanceM)} 公里${Number.isNaN(info.eleM) ? '' : `・海拔 ${formatMetres(info.eleM)} 公尺`}`,
-      },
-      {
-        progress: (fraction, seconds) => setVideo((v) => (v?.phase === 'recording' ? { phase: 'recording', fraction, seconds } : v)),
-        done: (blob) => {
-          const file = new File([blob], videoFileName(data.trip.title, data.trip.startAt ?? data.trip.createdAt, format.ext), { type: format.type })
-          let share = false
-          try {
-            share = navigator.canShare?.({ files: [file] }) ?? false
-          } catch {}
-          setVideo({ phase: 'done', file, url: URL.createObjectURL(file), share })
-        },
-        fail: () => stopVideo('影片沒有錄成功，請再試一次。', 'error'),
-      },
-    )
+    let play = 0
+    const giveUpAt = performance.now() + START_WAIT_MS
 
-    const go = window.setTimeout(() => f.play(), 600)
+    // Back at the start, the picture has to load again. Do not film the holes.
+    const waiting = window.setInterval(() => {
+      if (!f.tilesLoaded() && performance.now() < giveUpAt) return
+      clearInterval(waiting)
+
+      recording.current = recordFlight(
+        f,
+        format,
+        {
+          title: data.trip.title,
+          subtitle: formatDateRange(data.trip.startAt, data.trip.endAt),
+          stops: data.stops.map((p) => ({
+            caption: p.caption,
+            meta: flightClock(p.takenAt, multiDay),
+            locationNote: p.locationNote,
+            url: async () => (await getPhotoUrl(p.id, 'full')) ?? getPhotoUrl(p.id, 'thumb'),
+          })),
+          attribution: [`影像 ${plain(NLSC_ATTRIBUTION)}`, plain(TERRAIN_ATTRIBUTION)],
+          status: (info) => `已走 ${formatKm(info.distanceM)} 公里${Number.isNaN(info.eleM) ? '' : `・海拔 ${formatMetres(info.eleM)} 公尺`}`,
+        },
+        {
+          progress: (fraction, seconds) => setVideo((v) => (v?.phase === 'recording' ? { phase: 'recording', fraction, seconds } : v)),
+          done: (blob) => {
+            const file = new File([blob], videoFileName(data.trip.title, data.trip.startAt ?? data.trip.createdAt, format.ext), { type: format.type })
+            let share = false
+            try {
+              share = navigator.canShare?.({ files: [file] }) ?? false
+            } catch {}
+            setVideo({ phase: 'done', file, url: URL.createObjectURL(file), share })
+          },
+          fail: () => stopVideo('影片沒有錄成功，請再試一次。', 'error'),
+        },
+      )
+      play = window.setTimeout(() => f.play(), 600)
+    }, 300)
 
     return () => {
-      clearTimeout(go)
+      clearInterval(waiting)
+      clearTimeout(play)
       recordingRef.current = false
       recording.current?.cancel()
       recording.current = null
