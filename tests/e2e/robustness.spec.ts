@@ -62,6 +62,8 @@ test('home, journal and flyover ten times over leak no object URLs or WebGL cont
 
     await page.getByRole('button', { name: '關閉播放' }).click()
     await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
+    // Slower than a double tap, which is ignored.
+    await page.waitForTimeout(460)
     await page.getByRole('button', { name: '回首頁' }).click()
     await expect(page.getByRole('img', { name: '合歡北峰的封面照片' })).toBeVisible()
   }

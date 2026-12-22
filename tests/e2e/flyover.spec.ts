@@ -135,6 +135,30 @@ test('a quick double click on close returns to the journal, not home', async ({ 
   await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
 })
 
+test('the second tap of a slower double tap on close does not press the button that appears there', async ({ page }) => {
+  await fakeImagery(page)
+  const { id } = await seed(page)
+  await page.goto('./#/')
+  await page.goto(`./#/trip/${id}`)
+  await open(page, id)
+
+  const gap = await page.getByRole('button', { name: '關閉播放' }).evaluate(async (button: HTMLButtonElement) => {
+    const start = performance.now()
+    button.click()
+
+    const back = () => document.querySelector<HTMLButtonElement>('button[aria-label="回首頁"]')
+    while (!back()) await new Promise(requestAnimationFrame)
+    back()!.click()
+    return performance.now() - start
+  })
+  expect(gap, 'the journal must appear within the time of a double tap').toBeLessThan(450)
+  await page.waitForTimeout(800)
+  await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
+
+  await page.getByRole('button', { name: '回首頁' }).click()
+  await expect(page).toHaveURL(/#\/$/)
+})
+
 test('leaving works while the terrain is still loading', async ({ page }) => {
   await page.route(/wmts\.nlsc\.gov\.tw|elevation-tiles-prod/, () => {})
   const { id } = await seed(page)
@@ -317,6 +341,8 @@ test('close and Escape return to the journal, also when the player was opened fr
   await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
 
   await open(page, id)
+  // Slower than a double tap, which is ignored.
+  await page.waitForTimeout(460)
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(new RegExp(`#/trip/${id}$`))
 })

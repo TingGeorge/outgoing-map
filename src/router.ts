@@ -69,11 +69,14 @@ export function navigate(route: Exclude<AppRoute, { name: 'not-found' }>, option
   }
 }
 
-// A second tap can land before the browser has moved. Without this it would skip a screen.
+// The second tap of a double tap can land before the browser has moved, or on the back button
+// of the screen that just appeared in the same corner. Either way it would skip a screen.
+const DOUBLE_TAP_MS = 450
 let goingBack = false
+let wentBackAt = -Infinity
 
 export function goBack(fallback: Exclude<AppRoute, { name: 'not-found' }>): void {
-  if (goingBack) return
+  if (goingBack || performance.now() - wentBackAt < DOUBLE_TAP_MS) return
 
   if (guard) {
     goingBack = true
@@ -82,6 +85,8 @@ export function goBack(fallback: Exclude<AppRoute, { name: 'not-found' }>): void
       goBack(fallback)
     })
   }
+
+  wentBackAt = performance.now()
 
   if (depth > 0) {
     goingBack = true
